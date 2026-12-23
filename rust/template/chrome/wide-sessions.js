@@ -13,14 +13,16 @@ const CLOSE_AFTER_MS = 80;
 const TINT_MS = 260;
 const EASING = 'cubic-bezier(.16, 1, .3, 1)';
 const COLUMN_PX = 220;
+// Shows most of a session's question; taken when the projects then still fit without being cut to fill the columns.
+const ROOMY_COLUMN_PX = 270;
 const COLUMN_GAP_PX = 14;
 // The panel's side padding and borders.
 const FRAME_PX = 22;
 // How much taller the columns get at each try when the window has no room for all of them side by side.
 const TALLER_BY_PX = 40;
 // `kept`: the cards whole in sight when it opened, top to bottom, with which names above them were, the first row's
-// place in the list being `top`.
-const wide = { open: false, scroll: 0, motion: null, tint: null, kept: [], top: 0 };
+// place in the list being `top`. `column`: the width of the other columns.
+const wide = { open: false, scroll: 0, motion: null, tint: null, kept: [], top: 0, column: COLUMN_PX };
 // A box WebKit lays out on a fraction of a pixel is still whole.
 const WHOLE = .98;
 
@@ -158,25 +160,30 @@ export function drawColumns(bar, projects) {
   const across = innerWidth - 2 * $('side-left').offsetLeft - FRAME_PX;
   let room = Math.max(TALLER_BY_PX, columnRoom(bar));
   const first = keptPieces(projects, room, listGap, tallOf);
-  const columnsIn = width => Math.max(0, Math.floor((width + COLUMN_GAP_PX) / (COLUMN_PX + COLUMN_GAP_PX)));
-  const most = first.length ? 1 + columnsIn(across - firstWidth() - COLUMN_GAP_PX) : columnsIn(across);
+  const columnsIn = width => Math.max(0, Math.floor((width + COLUMN_GAP_PX) / (wide.column + COLUMN_GAP_PX)));
+  const most = () => (first.length ? 1 + columnsIn(across - firstWidth() - COLUMN_GAP_PX) : columnsIn(across));
   const stays = new Set(first.flatMap(piece => piece.cards));
   const others = projects.map(({ name, cards }) => ({ name, cards: cards.filter(card => !stays.has(card)) })).filter(piece => piece.cards.length);
-  const free = Math.max(1, most - (first.length ? 1 : 0));
-  const pack = () => {
+  const free = () => Math.max(1, most() - (first.length ? 1 : 0));
+  const whole = () => {
     const pieces = others.flatMap(project => cut(project, room, tallOf)).map((piece, at) => ({ ...piece, at, tall: tallOf(piece) }));
     const columns = evenly(pieces, room, gap);
-    if (columns.length > free) return poured(others, room, gap, tallOf);
     for (const column of columns) column.sort((a, b) => a.at - b.at);
     return columns.sort((a, b) => a[0].at - b[0].at);
   };
-  let columns = pack();
-  while (columns.length > free) {
+  const pack = () => {
+    const columns = whole();
+    return columns.length > free() ? poured(others, room, gap, tallOf) : columns;
+  };
+  wide.column = ROOMY_COLUMN_PX;
+  let columns = whole();
+  if (columns.length > free()) wide.column = COLUMN_PX, columns = pack();
+  while (columns.length > free()) {
     room += TALLER_BY_PX;
     columns = pack();
   }
   // A window one column wide lists them under those in sight.
-  const all = !first.length ? columns : most === 1 ? [[...first, ...columns.flat()]] : [first, ...columns];
+  const all = !first.length ? columns : most() === 1 ? [[...first, ...columns.flat()]] : [first, ...columns];
   bar.replaceChildren(...all.map(pieces => {
     const column = make('div', 'bar-column');
     column.append(...pieces.map(groupNode));
@@ -197,7 +204,7 @@ const sizeOf = node => ({ width: `${node.offsetWidth}px`, height: `${node.offset
 export function fitWide() {
   if (!wide.open) return;
   const columns = [...$('tasks').querySelector('.bar').children];
-  const wanted = columns.reduce((sum, column) => sum + COLUMN_GAP_PX + (column.matches('.in-sight') ? firstWidth() : COLUMN_PX), FRAME_PX - COLUMN_GAP_PX);
+  const wanted = columns.reduce((sum, column) => sum + COLUMN_GAP_PX + (column.matches('.in-sight') ? firstWidth() : wide.column), FRAME_PX - COLUMN_GAP_PX);
   const width = Math.max($('side-left').clientWidth, wanted);
   $('tasks').querySelector('.bar').style.width = `${width - FRAME_PX}px`;
   $('session').style.width = `${width}px`;

@@ -1,5 +1,8 @@
 //! What the rest of the Mac sees of a session: Fleet's card, the session list, the window list kept for a restart.
 
+mod latest;
+
+pub use latest::Latest;
 use serde_json::Value;
 use vcx_config::provider::{Provider, Subagents};
 use vcx_model::{Object, SessionState, item};
@@ -59,6 +62,8 @@ pub struct Summary {
     /// The effort the next turn runs at, and the efforts each model of its list takes.
     pub effort: Option<String>,
     pub model_efforts: Object,
+    /// What its card says under its name; `None` before the first prompt.
+    pub latest: Option<Latest>,
     /// (kind, text) with Fleet's kinds: user, tool, assistant.
     pub preview: Vec<(&'static str, String)>,
 }
@@ -140,6 +145,7 @@ pub fn of(state: &SessionState) -> Summary {
         item_subagents: meta.get("codexSubagents").and_then(Value::as_u64).unwrap_or_default(),
         effort: text(meta, "effort").or_else(|| text(meta, "defaultEffort")),
         model_efforts: meta.get("modelEfforts").and_then(Value::as_object).cloned().unwrap_or_default(),
+        latest: Latest::of(state, fleet_state),
         preview: preview(state),
     }
 }

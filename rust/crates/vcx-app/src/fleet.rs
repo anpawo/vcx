@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
-use vcx_shell::summary::Summary;
+use vcx_shell::summary::{Latest, Summary};
 
 pub struct Window<'a> {
     pub session_id: &'a str,
@@ -37,7 +37,7 @@ fn session(pid: u32, started_at: u64, window: &Window, now: f64) -> Value {
         "preview": preview, "updatedAt": now, "name": crate::tasks::name(&summary), "directory": summary.directory,
     });
     let snapshot = snapshot_path(&summary).map(Value::from);
-    let optional = [("prompt", summary.prompt.map(Value::from)), ("lastPromptAt", summary.last_prompt_at.map(Value::from)), ("context", summary.context.map(Value::from)), ("threadId", summary.thread_id.map(Value::from)), ("snapshotPath", snapshot), ("windowId", window.window_number.map(Value::from)), ("progressFile", summary.progress_file.map(Value::from)), ("backgroundTasks", (!summary.background.is_empty()).then(|| json!(summary.background)))];
+    let optional = [("prompt", summary.prompt.map(Value::from)), ("lastPromptAt", summary.last_prompt_at.map(Value::from)), ("context", summary.context.map(Value::from)), ("threadId", summary.thread_id.map(Value::from)), ("snapshotPath", snapshot), ("windowId", window.window_number.map(Value::from)), ("progressFile", summary.progress_file.map(Value::from)), ("latest", summary.latest.as_ref().map(Latest::to_json)), ("backgroundTasks", (!summary.background.is_empty()).then(|| json!(summary.background)))];
     for (key, field) in optional {
         if let Some(field) = field {
             value[key] = field;

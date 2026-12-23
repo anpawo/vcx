@@ -20,6 +20,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tao::event_loop::EventLoopWindowTarget;
 use vcx_proto::AttachRequest;
+use vcx_shell::summary::Latest;
 
 /// How long the successor waits for a window handed to it to draw and reach its desktop before it shows it as it is.
 const ARRIVAL_WAIT: Duration = Duration::from_secs(10);
@@ -330,7 +331,7 @@ impl App {
             let (group, sub, loose) = tasks::placement(session["cwd"].as_str()?);
             let window = session["windowId"].as_i64().and_then(|number| isize::try_from(number).ok());
             let progress = session["progressFile"].as_str().and_then(|file| progress::read(Path::new(file), progress::now(), &mut Vec::new())).map(|progress| progress.fraction);
-            Some((tasks::Entry { id: session["sessionId"].as_str()?.to_owned(), group, sub, task: session["name"].as_str().unwrap_or_default().to_owned(), state, loose, progress }, window))
+            Some((tasks::Entry { id: session["sessionId"].as_str()?.to_owned(), group, sub, task: session["name"].as_str().unwrap_or_default().to_owned(), state, loose, progress, latest: Latest::from_json(&session["latest"]) }, window))
         }).collect()
     }
 

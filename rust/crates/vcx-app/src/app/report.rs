@@ -21,7 +21,7 @@ const PAGE_REPORT: &str = r#"(() => JSON.stringify({
   status: document.getElementById('status-text')?.textContent ?? null,
   notice: document.getElementById('notice')?.hidden === false ? document.getElementById('notice').textContent : null,
   rows: [...document.querySelectorAll('[data-row]')].map(row => ({ kind: row.dataset.kind, text: row.innerText })),
-  tasks: [...document.querySelectorAll('#tasks .card:not([data-ghost])')].map(card => ({ text: card.textContent, state: card.dataset.state, current: card.hasAttribute('aria-current') })),
+  tasks: [...document.querySelectorAll('#tasks .card:not([data-ghost])')].map(card => ({ text: card.querySelector('.name').textContent, state: card.dataset.state, current: card.hasAttribute('aria-current') })),
 }))()"#;
 
 pub(super) struct Report {

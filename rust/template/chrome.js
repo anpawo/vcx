@@ -197,7 +197,7 @@ function dump() {
     status: text('status-text'), tone: $('status').dataset.tone, doing: text('status-doing'), actions: text('status-actions'), elapsed: text('status-elapsed'), note: text('status-note'),
     chips: bar, linked: { ...linkedDump(), chat: chatDump() }, title: document.title, notice: [...$('notice').children].map(c => c.textContent).join(' ') || null, popover: shared.popover && { kind: shared.popover, text: $('popover').innerText },
     permission: card.hidden ? null : { request: card.dataset.request, text: card.innerText, disabled: [...card.querySelectorAll('button')].filter(node => node.disabled).map(node => node.dataset.decision) },
-    tasks: cards.map(node => ({ text: node.textContent, state: node.dataset.state, current: node.hasAttribute('aria-current') })),
+    tasks: cards.map(node => ({ text: node.querySelector('.name').textContent, state: node.dataset.state, current: node.hasAttribute('aria-current') })),
     groups: [...$('tasks').querySelectorAll('.bar-head:not([data-ghost])')].map(node => node.textContent),
     models: modelsDump(),
     capabilities: [...$('settings').querySelectorAll('.card[data-count]')].map(node => ({ title: node.dataset.card, count: Number(node.dataset.count), open: sheet.open && sheet.tab === node.dataset.card })),

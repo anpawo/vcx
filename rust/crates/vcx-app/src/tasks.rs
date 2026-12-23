@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
+use vcx_shell::summary::Latest;
 
 /// The agent is asked for at most this many characters; a longer line is cut.
 pub const LONGEST_TASK: usize = 40;
@@ -46,6 +47,7 @@ pub struct Entry {
     pub loose: bool,
     /// How far the work the session waits on is, from 0 to 1 ($VCX_PROGRESS_FILE).
     pub progress: Option<f64>,
+    pub latest: Option<Latest>,
 }
 
 /// The first line of the task file, trimmed and cut; `None` while the agent has written none.
@@ -236,7 +238,7 @@ pub fn same_desk(card: &[u64], desk: &[u64]) -> bool {
 /// The message one page gets: every entry, its own window's marked current, and those of another desktop (`here` false)
 /// marked elsewhere: the bar lists them only while it is expanded.
 pub fn message(entries: &[Entry], current: &str, here: impl Fn(&str) -> bool) -> Value {
-    let entries: Vec<Value> = entries.iter().map(|entry| json!({"id": entry.id, "group": entry.group, "sub": entry.sub, "task": entry.task, "state": entry.state, "current": entry.id == current, "progress": entry.progress, "elsewhere": !here(&entry.id)})).collect();
+    let entries: Vec<Value> = entries.iter().map(|entry| json!({"id": entry.id, "group": entry.group, "sub": entry.sub, "task": entry.task, "state": entry.state, "current": entry.id == current, "progress": entry.progress, "latest": entry.latest.as_ref().map(Latest::to_json), "elsewhere": !here(&entry.id)})).collect();
     json!({"type": "tasks", "entries": entries})
 }
 
@@ -323,7 +325,7 @@ mod tests {
 
     #[test]
     fn lists_the_older_apps_windows_first_in_both_apps() {
-        let entry = |id: &str| Entry { id: id.into(), group: "/p".into(), sub: String::new(), task: id.into(), state: "ready", loose: false, progress: None };
+        let entry = |id: &str| Entry { id: id.into(), group: "/p".into(), sub: String::new(), task: id.into(), state: "ready", loose: false, progress: None, latest: None };
 
         let in_old = merge(Vec::new(), vec![entry("old")], vec![entry("new")]);
         let in_new = merge(vec![entry("old")], vec![entry("new")], Vec::new());
@@ -333,7 +335,7 @@ mod tests {
     }
 
     fn card(id: &str, group: &str, sub: &str) -> Entry {
-        Entry { id: id.into(), group: group.into(), sub: sub.into(), task: id.into(), state: "ready", loose: false, progress: None }
+        Entry { id: id.into(), group: group.into(), sub: sub.into(), task: id.into(), state: "ready", loose: false, progress: None, latest: None }
     }
 
     #[test]
@@ -419,14 +421,15 @@ mod tests {
 
     #[test]
     fn marks_only_the_receiving_window_current_and_gives_each_its_progress() {
-        let entries = [Entry { id: "A".into(), group: "/p".into(), sub: String::new(), task: "one".into(), state: "working", loose: false, progress: Some(0.4) }, Entry { id: "B".into(), group: "/q".into(), sub: "app".into(), task: "two".into(), state: "ready", loose: false, progress: None }];
+        let entries = [Entry { id: "A".into(), group: "/p".into(), sub: String::new(), task: "one".into(), state: "working", loose: false, progress: Some(0.4), latest: Some(Latest { text: "Ship it?".into(), ending: Some("next".into()), since: Some(5.0) }) }, Entry { id: "B".into(), group: "/q".into(), sub: "app".into(), task: "two".into(), state: "ready", loose: false, progress: None, latest: None }];
 
         let sent = message(&entries, "B", |id| id == "B");
 
         assert_eq!(sent["type"], "tasks");
         assert_eq!(sent["entries"].as_array().unwrap().iter().map(|entry| entry["current"].as_bool().unwrap()).collect::<Vec<_>>(), [false, true]);
-        assert_eq!(sent["entries"][1], json!({"id": "B", "group": "/q", "sub": "app", "task": "two", "state": "ready", "current": true, "progress": null, "elsewhere": false}));
+        assert_eq!(sent["entries"][1], json!({"id": "B", "group": "/q", "sub": "app", "task": "two", "state": "ready", "current": true, "progress": null, "latest": null, "elsewhere": false}));
         assert_eq!(sent["entries"][0]["elsewhere"], true);
         assert_eq!(sent["entries"][0]["progress"], 0.4);
+        assert_eq!(sent["entries"][0]["latest"], json!({"text": "Ship it?", "ending": "next", "since": 5.0}));
     }
 }

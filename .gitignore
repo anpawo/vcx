@@ -22,3 +22,5 @@ ERRORS.tools.md
 *.png
 !rust/fixtures/picture-words.png
 !rust/template/logos/*.svg
+reports/router-eval/
+worktrees/

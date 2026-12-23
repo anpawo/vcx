@@ -213,7 +213,7 @@ mod tests {
             folder(json!({"cwd": "/Users/me/self/a/b/c"})),
             folder(json!({"cwd": "/Users/me/self/a/b"})),
             folder(json!({"cwd": "/Users/me/Downloads"})),
-            folder(json!({"cwd": "/Users/mr"})),
+            folder(json!({"cwd": "/Users/me"})),
             folder(json!({"cwd": "/tmp/p"})),
         ];
 

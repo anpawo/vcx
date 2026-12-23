@@ -24,7 +24,8 @@ const GOOGLE_TOKEN: &str = "https://oauth2.googleapis.com/token";
 const GMAIL_API: &str = "https://gmail.googleapis.com/gmail/v1/users/me";
 /// Under the home folder: Epitech's SMTP sender, its token minted from his Firefox session.
 const OUTLOOK_SENDER: &str = "self/epitech/scanner/send.mjs";
-const OUTLOOK_BOX: &str = "me@example.com";
+/// The key of his `settings.json` that names the Epitech box.
+const OUTLOOK_BOX_KEY: &str = "outlookBox";
 /// The checker's name for the Epitech box.
 const OUTLOOK_CHECKER_BOX: &str = "epitech";
 /// Base64 lines in a mail body stay under the 78 characters RFC 5322 allows.
@@ -34,10 +35,16 @@ const ADDRESSES_WANTED: &str = "A mail's fence needs to=\"<address>\" (several: 
 pub(super) fn channel(via: &str, home: &Path) -> Option<Box<dyn Channel>> {
     match via {
         "gmail" | "mail" => Some(Box::new(Gmail)),
-        "outlook" => Some(Box::new(Outlook { home: home.to_owned() })),
-        "mo" => Some(Box::new(mo::Mo { home: home.to_owned() })),
+        "outlook" => Some(Box::new(Outlook { home: home.to_owned(), address: own_box(OUTLOOK_BOX_KEY) })),
+        "mo" => Some(Box::new(mo::Mo { home: home.to_owned(), address: own_box(mo::BOX_KEY) })),
         _ => None,
     }
+}
+
+/// The address of a box he sends from, kept in his `settings.json` and never in the code, which is public.
+pub(super) fn own_box(key: &str) -> Result<String, String> {
+    let settings = vcx_config::Homes::from_env().shared_settings().load()?;
+    settings.get(key).and_then(vcx_config::Json::as_str).map(str::to_owned).ok_or_else(|| format!("No \"{key}\" address in VCX's settings.json."))
 }
 
 struct Gmail;
@@ -85,18 +92,20 @@ impl Channel for Gmail {
 
 struct Outlook {
     home: PathBuf,
+    address: Result<String, String>,
 }
 
 impl Channel for Outlook {
     fn find(&self, draft: &Draft) -> Result<Found, String> {
         let title = shown(&recipients(draft)?, &split_addresses(&draft.cc)?);
-        if !draft.from.is_empty() && !draft.from.eq_ignore_ascii_case(OUTLOOK_BOX) {
-            return Err(format!("Outlook sends only from {OUTLOOK_BOX}."));
+        let address = self.address.clone()?;
+        if !draft.from.is_empty() && !draft.from.eq_ignore_ascii_case(&address) {
+            return Err(format!("Outlook sends only from {address}."));
         }
         if !self.home.join(OUTLOOK_SENDER).is_file() {
             return Err(format!("No Outlook sender at ~/{OUTLOOK_SENDER}."));
         }
-        Ok(Found { id: OUTLOOK_BOX.into(), title, network: "outlook".into() })
+        Ok(Found { id: address, title, network: "outlook".into() })
     }
 
     fn post(&self, draft: &Draft, _found: &Found, text: &str) -> Result<String, String> {

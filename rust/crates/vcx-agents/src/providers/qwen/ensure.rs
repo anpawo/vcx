@@ -18,7 +18,7 @@ const WAKE_STOP: Duration = Duration::from_secs(150);
 const WOKEN_WITHIN: Duration = Duration::from_secs(60);
 const WOKEN_POLL: Duration = Duration::from_secs(2);
 
-/// The PC: its tailnet address in his Qwen URL, its ssh host, and the llama-server ports that hold its GPU. Only one
+/// The PC: its host name in his Qwen URL, its ssh host, and the llama-server ports that hold its GPU. Only one
 /// model fits its 6 GB, so a server awake there blocks the others.
 const PC_ADDRESS: &str = "mr-pc";
 const PC_SSH: &str = "mr-pc";

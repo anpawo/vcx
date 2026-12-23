@@ -1248,10 +1248,10 @@ fn marks_the_cards_whose_session_asks_and_changes_only_the_colours_between_cards
 fn names_each_sub_project_between_the_cards_of_its_project(page: &Page) -> Result<(), String> {
     page.show(&demo()?)?;
     let entries = json!([
-        {"id": "W1", "group": "/Users/demo/self/m3-labs", "sub": "abc", "task": "ABC deploy", "state": "ready", "current": false},
-        {"id": "W2", "group": "/Users/demo/self/m3-labs", "sub": "", "task": "Labs site", "state": "ready", "current": false},
-        {"id": "W3", "group": "/Users/demo/self/m3-labs", "sub": "cmt", "task": "CMT draft", "state": "working", "current": true},
-        {"id": "W4", "group": "/Users/demo/self/m3-labs", "sub": "abc", "task": "ABC payments", "state": "ready", "current": false}
+        {"id": "W1", "group": "/Users/demo/self/studio", "sub": "abc", "task": "ABC deploy", "state": "ready", "current": false},
+        {"id": "W2", "group": "/Users/demo/self/studio", "sub": "", "task": "Labs site", "state": "ready", "current": false},
+        {"id": "W3", "group": "/Users/demo/self/studio", "sub": "cmt", "task": "CMT draft", "state": "working", "current": true},
+        {"id": "W4", "group": "/Users/demo/self/studio", "sub": "abc", "task": "ABC payments", "state": "ready", "current": false}
     ]);
     page.deliver(json!({"type": "tasks", "entries": entries}))?;
 

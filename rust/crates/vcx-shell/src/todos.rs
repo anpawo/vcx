@@ -243,7 +243,7 @@ mod tests {
     #[test]
     fn shows_only_the_description_before_an_item_detail() {
         let items = [
-            "**The bank's daily statement as a second check** (noted 2026-12-10, Marius: not yet). v0 compares",
+            "**The bank's daily statement as a second check** (noted 2026-12-10: not yet). v0 compares",
             "Pass the director a provisional password: administrator login director@example.fr, and",
             "Replace the 15 s revision polling with Realtime.",
             "The client's answers on the rules (asked 01/12: twice). Then the prices",

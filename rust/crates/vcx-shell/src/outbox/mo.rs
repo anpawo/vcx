@@ -9,19 +9,21 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const MO_BOX: &str = "mo@example.com";
+/// The key of his `settings.json` that names the box.
+pub(super) const BOX_KEY: &str = "moBox";
 /// Under the home folder.
 const PYTHON: &str = "self/s14/.venv/bin/python";
 const SENDER: &str = "self/s14/mo-mail/mail_send.py";
 const ANSWERS: &str = "self/s14/tools/mo-watch/reply_since.py";
-/// Mails the wait on an answer passes over: S14's own, and out-of-office ones.
-const NOT_AN_ANSWER: &str = "example.com 'skip=automatic reply'";
+/// Mails the wait on an answer passes over, with those of the box's own domain.
+const OUT_OF_OFFICE: &str = "'skip=automatic reply'";
 /// Watcher's label of the wait (the checker takes 30 characters at most).
 const WATCH_LABEL: &str = "mo@ inbox: their answer";
 const REPLY_PREFIXES: [&str; 5] = ["re:", "fw:", "fwd:", "tr:", "[external]"];
 
 pub(super) struct Mo {
     pub home: PathBuf,
+    pub address: Result<String, String>,
 }
 
 impl Mo {
@@ -40,12 +42,13 @@ impl Mo {
 
 impl Channel for Mo {
     fn find(&self, draft: &Draft) -> Result<Found, String> {
-        if !draft.from.is_empty() && !draft.from.eq_ignore_ascii_case(MO_BOX) {
-            return Err(format!("via=mo sends only from {MO_BOX}."));
+        let address = self.address.clone()?;
+        if !draft.from.is_empty() && !draft.from.eq_ignore_ascii_case(&address) {
+            return Err(format!("via=mo sends only from {address}."));
         }
         let everybody = self.run("check", &letter(draft, "")?)?;
         let list = |key: &str| everybody[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>();
-        Ok(Found { id: MO_BOX.into(), title: shown(&list("to"), &list("cc")), network: "mo".into() })
+        Ok(Found { id: address, title: shown(&list("to"), &list("cc")), network: "mo".into() })
     }
 
     fn post(&self, draft: &Draft, _found: &Found, text: &str) -> Result<String, String> {
@@ -53,7 +56,7 @@ impl Channel for Mo {
     }
 
     fn watch(&self, home: &Path, draft: &Draft, found: &Found, place: &str) -> Result<(), String> {
-        checker_wait(home, &["--cmd", &answer_check(home, place)?, "--how", WATCH_LABEL], &found.title, draft)
+        checker_wait(home, &["--cmd", &answer_check(home, place, &found.id)?, "--how", WATCH_LABEL], &found.title, draft)
     }
 }
 
@@ -61,16 +64,17 @@ fn letter(draft: &Draft, text: &str) -> Result<Value, String> {
     Ok(json!({"to": recipients(draft)?, "cc": split_addresses(&draft.cc)?, "subject": draft.subject, "body": text, "reply": draft.reply}))
 }
 
-/// The checker's command for `place`, what the sender printed: the mail's subject and when it left.
-fn answer_check(home: &Path, place: &str) -> Result<String, String> {
+/// The checker's command for a mail of the box `from` at `place`, what the sender printed: the mail's subject and when it left.
+fn answer_check(home: &Path, place: &str, from: &str) -> Result<String, String> {
     let sent: Value = serde_json::from_str(place).map_err(|error| format!("Not watched: {error}"))?;
     let (subject, since) = (sent["subject"].as_str().unwrap_or_default(), sent["since"].as_str().unwrap_or_default());
     let words = thread_subject(subject);
     if words.is_empty() || since.is_empty() {
         return Err("Not watched: the mail has no subject to find its answer by.".into());
     }
+    let own = shell_word(from.rsplit('@').next().unwrap_or_default());
     let path = |under: &str| shell_word(&home.join(under).to_string_lossy());
-    Ok(format!("{} {} {} {since} {NOT_AN_ANSWER}", path(PYTHON), path(ANSWERS), shell_word(words)))
+    Ok(format!("{} {} {} {since} {own} {OUT_OF_OFFICE}", path(PYTHON), path(ANSWERS), shell_word(words)))
 }
 
 /// The subject with no `RE:`, `FW:` or `[EXTERNAL]` before it, up to a quote, which mo@'s search would end at.
@@ -94,16 +98,16 @@ mod tests {
     fn watches_the_thread_under_its_own_subject_safe_for_a_shell() {
         let place = json!({"subject": "RE: [EXTERNAL]RE: Sam's file; rm x", "since": "2026-12-14T15:00:00Z"}).to_string();
 
-        let check = answer_check(Path::new("/h"), &place).unwrap();
+        let check = answer_check(Path::new("/h"), &place, "mo@example.com").unwrap();
 
-        assert!(check.contains(r" 'Sam'\''s file; rm x' 2026-12-14T15:00:00Z example.com "), "{check}");
+        assert!(check.contains(r" 'Sam'\''s file; rm x' 2026-12-14T15:00:00Z 'example.com' "), "{check}");
     }
 
     #[test]
     fn refuses_another_box_before_asking_outlook() {
-        let draft = Draft { to: "a@b.c".into(), subject: "x".into(), from: "br@example.com".into(), ..Draft::default() };
+        let draft = Draft { to: "a@b.c".into(), subject: "x".into(), from: "someone@example.com".into(), ..Draft::default() };
 
-        let refusal = Mo { home: "/nowhere".into() }.find(&draft).err().unwrap_or_default();
+        let refusal = Mo { home: "/nowhere".into(), address: Ok("mo@example.com".into()) }.find(&draft).err().unwrap_or_default();
 
         assert!(refusal.contains("only from mo@"), "{refusal}");
     }
@@ -116,7 +120,7 @@ mod tests {
         let Ok(reply) = std::env::var("VCX_MO_REPLY") else { return };
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap();
 
-        let found = Mo { home }.find(&Draft { to: "br@example.com".into(), reply, ..Draft::default() }).map(|found| found.title);
+        let found = Mo { home, address: super::super::mail::own_box(BOX_KEY) }.find(&Draft { to: "someone@example.com".into(), reply, ..Draft::default() }).map(|found| found.title);
 
         println!("{found:?}");
         assert!(found.is_ok_and(|title| title.contains('@')));

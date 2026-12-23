@@ -143,10 +143,10 @@ fn reads_sessions_send_set_dir_set_model_and_close() {
 #[test]
 fn set_account_takes_a_window_an_account_then_an_optional_prompt() {
     let set = |line: &[&str]| parse(&words(line), Path::new("/"));
-    let account = |prompt: Option<&str>| Command::SetAccount { to: "self".into(), account: "basile".into(), prompt: prompt.map(Into::into) };
+    let account = |prompt: Option<&str>| Command::SetAccount { to: "self".into(), account: "sam".into(), prompt: prompt.map(Into::into) };
 
-    let bare = set(&["--set-account", "self", "basile"]);
-    let prompted = set(&["--set-account", "self", "basile", "list", "the", "repos"]);
+    let bare = set(&["--set-account", "self", "sam"]);
+    let prompted = set(&["--set-account", "self", "sam", "list", "the", "repos"]);
 
     assert_eq!(bare.unwrap(), account(None));
     assert_eq!(prompted.unwrap(), account(Some("list the repos")));

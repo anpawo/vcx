@@ -330,6 +330,18 @@ fn shows_a_pasted_picture_served_by_the_core_and_previews_it(page: &Page) -> Res
     check(closed == true, "Escape closes the preview")
 }
 
+fn separates_phone_pictures_from_each_other_and_from_the_text(page: &Page) -> Result<(), String> {
+    let picture = page.picture();
+    let item = json!({"id": "u1", "type": "userMessage", "content": [
+        {"type": "localImage", "path": picture}, {"type": "localImage", "path": picture}, {"type": "text", "text": "fix this"}
+    ]});
+
+    page.show(json!({"rows": [{"id": "R1", "kind": "user", "items": [item]}]}))?;
+
+    let text = page.eval("document.querySelector('.message').textContent")?;
+    check(text == "Image #1 Image #2 fix this", format!("the message reads {text}"))
+}
+
 fn shows_a_local_picture_of_an_answer_at_half_the_chat_width_and_enlarges_it(page: &Page) -> Result<(), String> {
     let picture = page.picture();
     let text = page.file("notes.txt", b"text");
@@ -1294,7 +1306,7 @@ fn finds_a_match_in_a_section_far_from_the_view_and_lands_on_it(page: &Page) -> 
 
 type Test = fn(&Page) -> Result<(), String>;
 
-const TESTS: [(&str, Test); 51] = [
+const TESTS: [(&str, Test); 52] = [
     ("leaves_the_answer_in_place_when_the_question_s_hook_arrives_mid_turn", leaves_the_answer_in_place_when_the_question_s_hook_arrives_mid_turn),
     ("streams_the_first_chunk_in_the_chat_before_any_tool_starts", streams_the_first_chunk_in_the_chat_before_any_tool_starts),
     ("keeps_the_actions_on_the_left_of_the_hooks_and_above_them_in_the_popup", keeps_the_actions_on_the_left_of_the_hooks_and_above_them_in_the_popup),
@@ -1312,6 +1324,7 @@ const TESTS: [(&str, Test); 51] = [
     ("shows_no_tooltip_anywhere_in_the_conversation", shows_no_tooltip_anywhere_in_the_conversation),
     ("shows_a_local_picture_of_an_answer_at_half_the_chat_width_and_enlarges_it", shows_a_local_picture_of_an_answer_at_half_the_chat_width_and_enlarges_it),
     ("shows_a_pasted_picture_served_by_the_core_and_previews_it", shows_a_pasted_picture_served_by_the_core_and_previews_it),
+    ("separates_phone_pictures_from_each_other_and_from_the_text", separates_phone_pictures_from_each_other_and_from_the_text),
     ("draws_a_waiting_prompt_and_a_message_from_another_window", draws_a_waiting_prompt_and_a_message_from_another_window),
     ("shows_only_what_he_typed_without_the_draft_notes_vcx_put_ahead_of_it", shows_only_what_he_typed_without_the_draft_notes_vcx_put_ahead_of_it),
     ("answers_a_question_card_by_click_and_by_number", answers_a_question_card_by_click_and_by_number),

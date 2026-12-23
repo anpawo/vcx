@@ -90,7 +90,20 @@ function userParts(item) {
     }
     return [...inline, part.text.slice(start)];
   });
-  return result.flatMap(part => part.type === 'pictures' ? part.pictures.filter(picture => named.has('[' + picture.title + ']')) : [part]);
+  return spacedPictures(result.flatMap(part => part.type === 'pictures' ? part.pictures.filter(picture => named.has('[' + picture.title + ']')) : [part]), new Set(named.values()));
+}
+
+// Pictures his text does not name (sent from the phone) come glued to what is around them.
+function spacedPictures(parts, unnamed) {
+  const spaced = [];
+  for (const part of parts) {
+    if (part === '') continue;
+    const before = spaced.at(-1);
+    const touches = before !== undefined && (unnamed.has(before) || unnamed.has(part));
+    if (touches && !(typeof before === 'string' && /\s$/.test(before)) && !(typeof part === 'string' && /^\s/.test(part))) spaced.push(' ');
+    spaced.push(part);
+  }
+  return spaced;
 }
 
 function picturePill(picture) {

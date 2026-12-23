@@ -128,7 +128,7 @@ fn sent(event: &Value) -> Option<Sent> {
 }
 
 fn named(file: &File) -> Value {
-    json!({"type": "text", "text": format!("[{}]", file.name)})
+    json!({"type": "text", "text": format!("[{}] ", file.name)})
 }
 
 /// Shows the prompt at once with its files by name, then again with its photos.

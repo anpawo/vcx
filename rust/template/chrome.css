@@ -351,7 +351,7 @@ footer .glide .pg-bar { width: calc(var(--value, 0) * 1%); transform: none; back
 /* No top padding: each title centres itself in the block over its line. */
 #session { --list-gap: 10px; position: relative; flex: 1 1 0; min-width: 0; padding-top: 0; }
 /* Every session at once (wide-sessions.js): the block grows out of its place over the window, its cards in columns. */
-#session:is([data-wide], [data-closing]) { position: absolute; z-index: 1; top: 0; left: 0; flex: none; overflow: hidden; background: var(--box-fill);
+#session:is([data-wide], [data-closing]) { position: absolute; z-index: 1; top: 0; left: 0; flex: none; overflow: hidden; background: color-mix(in srgb, var(--box-fill), black 4%);
   box-shadow: 0 24px 64px rgb(0 0 0 / .28), 0 6px 18px rgb(0 0 0 / .14); }
 #session:is([data-wide], [data-closing]) + #models { margin-top: auto; }
 #session[data-wide] .bar { flex: none; flex-direction: row; align-items: flex-start; gap: 14px; }

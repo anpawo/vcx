@@ -1199,9 +1199,9 @@ fn keeps_its_own_card_marked_when_a_click_brings_another_window_up(page: &Page) 
     same(&page.eval("[...document.querySelectorAll('#tasks .card[aria-current]')].map(card => card.dataset.id)")?, json!(["W1"]), "the marked card")
 }
 
-fn marks_the_cards_whose_session_asks_and_keeps_them_all_the_same_height(page: &Page) -> Result<(), String> {
+fn marks_the_cards_whose_session_asks_and_changes_only_the_colours_between_cards(page: &Page) -> Result<(), String> {
     const CARDS: &str = "[...document.querySelectorAll('#tasks .card')].map(card => [card.dataset.look, card.querySelector('.age')?.textContent ?? null, card.ariaLabel])";
-    const HEIGHTS: &str = "[...document.querySelectorAll('#tasks .card')].map(card => card.offsetHeight)";
+    const SHAPES: &str = "[...document.querySelectorAll('#tasks .card')].map(card => { const { fontSize, fontWeight, opacity, boxShadow, color } = getComputedStyle(card); return [card.offsetHeight, fontSize, fontWeight, opacity, boxShadow, color]; })";
     page.show(&demo()?)?;
     let hour_ago = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() - 3700.0;
     let entry = |id: &str, state: &str, latest: Value| json!({"id": id, "group": "/Users/demo/self/vcx", "task": id, "state": state, "current": false, "latest": latest});
@@ -1209,15 +1209,16 @@ fn marks_the_cards_whose_session_asks_and_keeps_them_all_the_same_height(page: &
         entry("Asks", "ready", json!({"ending": "next", "since": hour_ago})),
         entry("Works", "working", json!({"ending": null, "since": null})),
         entry("Over", "ready", json!({"ending": "done", "since": hour_ago})),
-        entry("New", "fresh", Value::Null)
+        entry("New", "fresh", Value::Null),
+        entry("Closed", "detached", Value::Null),
+        json!({"id": "Open", "group": "/Users/demo/self/vcx", "task": "Open", "state": "ready", "current": true})
     ]}))?;
 
-    let (cards, heights) = (page.eval(CARDS)?, page.eval(HEIGHTS)?);
+    let (cards, shapes) = (page.eval(CARDS)?, page.eval(SHAPES)?);
 
     same(&cards, json!([["asks", "1 h", "Asks, waiting for you"], ["plain", null, "Works, working"],
-        ["done", "1 h", "Over, ready"], ["plain", null, "New, new"]]), "the cards")?;
-    let tall: Vec<i64> = heights.as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
-    check(tall.len() == 4 && tall.iter().all(|each| *each == tall[0]), format!("the cards are {tall:?} tall"))
+        ["plain", "1 h", "Over, ready"], ["plain", null, "New, new"], ["plain", null, "Closed, window closed, still running"], ["plain", null, "Open, ready"]]), "the cards")?;
+    check(shapes.as_array().is_some_and(|all| all.len() == 6 && all.iter().all(|each| *each == all[0])), format!("the cards differ: {shapes}"))
 }
 
 // Fleet's sub-cards: a project's own windows first, then each sub-project's under its name, all inside the project.
@@ -2197,7 +2198,7 @@ const TESTS: [(&str, Test); 114] = [
     ("lists every window's task by project and brings one up", lists_every_windows_task_by_project_and_brings_one_up),
     ("lets the click that brings the window forward act on the side panel only", lets_the_click_that_brings_the_window_forward_act_on_the_side_panel_only),
     ("keeps its own card marked when a click brings another window up", keeps_its_own_card_marked_when_a_click_brings_another_window_up),
-    ("marks the cards whose session asks and keeps them all the same height", marks_the_cards_whose_session_asks_and_keeps_them_all_the_same_height),
+    ("marks the cards whose session asks and changes only the colours between cards", marks_the_cards_whose_session_asks_and_changes_only_the_colours_between_cards),
     ("names each sub-project between the cards of its project", names_each_sub_project_between_the_cards_of_its_project),
     ("never says there is no session", never_says_there_is_no_session),
     ("scrolls the task bar under the wheel from the page", scrolls_the_task_bar_under_the_wheel_from_the_page),

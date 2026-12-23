@@ -299,7 +299,6 @@ footer .glide .pg-bar { width: calc(var(--value, 0) * 1%); transform: none; back
   background-color: color-mix(in srgb, color-mix(in srgb, var(--full), white var(--lighten, 15%)), transparent var(--clear, 20%)); }
 :is(#tasks, #session) .card:enabled:active { transform: scale(var(--press, .97)); }
 :is(#tasks, #session) .card:disabled { cursor: default; }
-#tasks .card[data-state=detached] { opacity: .55; }
 :is(#tasks, #session) .name { flex: 1; white-space: nowrap; }
 /* its number is as wide as its digits from the start; on the first draw it rises out of its box as it counts */
 :is(#tasks, #session, #settings .side) .num { overflow: hidden; text-align: center; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -315,7 +314,8 @@ footer .glide .pg-bar { width: calc(var(--value, 0) * 1%); transform: none; back
 :is(#tasks, #session) .bar-sub::before, :is(#tasks, #session) .bar-sub::after { content: ""; flex: 1; height: 1px; background: rgb(0 0 0 / .12); }
 :is(#tasks, #session) .card { min-width: 0; padding: 8px 12px; font-size: 12.5px; cursor: pointer; }
 :is(#tasks, #session) .name { overflow: hidden; text-overflow: ellipsis; }
-/* A session card as Jarvis Terminal's: its state colour on the border over a faint wash of it, the open session's wash
+/* Every session card is the same but for its colours, on its border and its fill (23/12).
+   As Jarvis Terminal's: its state colour on the border over a faint wash of it, the open session's wash
    stronger so its text still stands off the border; a soft lift under each. */
 #tasks .card { --wash: 12%; border-color: var(--full); border-radius: var(--card-radius); box-shadow: var(--lift); font-family: var(--text-font); font-size: 13.5px; }
 #tasks .card::before { content: none; }
@@ -328,13 +328,11 @@ footer .glide .pg-bar { width: calc(var(--value, 0) * 1%); transform: none; back
 /* The working red reads apart from the waiting orange: a stronger wash (18/12). */
 #tasks .card[data-state=working] { --wash: 24%; }
 #tasks .card[data-state=working]:enabled:not([aria-current]):hover { --wash: 32%; }
-#tasks .card[aria-current] { --wash: 50%; font-weight: 700; }
+#tasks .card[aria-current] { --wash: 50%; }
 #tasks .card:focus-visible { box-shadow: 0 0 0 2px #4c90f0, var(--lift); }
 /* Its age beside the name. */
 #tasks .name { min-width: 0; }
 #tasks .age { flex: none; color: rgb(0 0 0 / .5); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
-/* A session whose task is over: a lighter name. */
-#tasks .card[data-look=done]:not([aria-current]) { font-weight: 500; }
 
 
 /* The session panel down the window's left side. */

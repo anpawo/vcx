@@ -5,10 +5,10 @@ import { barPercent } from './parts.js';
 
 export const TASK_STATES = { working: 'working', ready: 'ready', waiting: 'waiting for you', failed: 'needs attention', pending: 'background agents running', fresh: 'new',
   detached: 'window closed, still running', linked: 'linked sessions working' };
-// Fleet's session tints, pending and failed swapped (a waiting window is orange here), working a red apart from that orange (18/12); fresh has no hue there, grey on this white panel.
+// Fleet's session tints, pending and failed swapped (a waiting window is orange here), working a red apart from that orange (18/12); fresh has no hue there, grey on this white panel, and detached a darker grey.
 // Linked: the window is free while its linked sessions work, in the rule sentence template's violet (17/12: "it should be purple").
 const TASK_COLORS = { working: 'rgb(214 40 28)', ready: 'rgb(61 209 89)', waiting: 'rgb(69 158 255)', failed: 'rgb(179 122 255)', pending: 'rgb(255 158 38)',
-  fresh: 'rgb(150 150 150)', detached: 'rgb(150 150 150)', linked: 'var(--linked)' };
+  fresh: 'rgb(150 150 150)', detached: 'rgb(95 95 95)', linked: 'var(--linked)' };
 const MINUTE_S = 60, HOUR_S = 3600, DAY_S = 86400;
 const AGE_TICK_MS = 30_000;
 
@@ -19,11 +19,9 @@ const age = since => {
   return seconds < DAY_S ? `${Math.floor(seconds / HOUR_S)} h` : `${Math.floor(seconds / DAY_S)} d`;
 };
 
-// `asks`: its reply ended on a question for him, so it is his turn as much as an approval is. `done`: its task is
-// over, a lighter name.
+// `asks`: its reply ended on a question for him, so it is his turn as much as an approval is.
 function cardLook({ state, latest }) {
   if (state === 'ready' && latest?.ending === 'next') return 'asks';
-  if (state === 'ready' && latest?.ending === 'done') return 'done';
   return 'plain';
 }
 

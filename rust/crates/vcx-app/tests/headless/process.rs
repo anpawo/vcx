@@ -2,13 +2,17 @@
 
 use crate::scratch::*;
 use serde_json::{Value, json};
+use std::ffi::CString;
+use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Read};
+use std::os::unix::fs::OpenOptionsExt;
 use std::process::Child;
 use std::time::{Duration, Instant};
 
 const WAIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(10);
 const CLOSED_OUTPUT: i32 = 120;
+const PRIVATE_FILE: libc::mode_t = 0o600;
 
 fn hanging(events: &[Value]) -> Value {
     let mut out = vec![json!({"type": "thread.started", "thread_id": "codex-thread"})];
@@ -35,6 +39,17 @@ fn signal(child: &Child, signal: i32) {
 fn gone(process: i64) -> bool {
     // SAFETY: signal 0 only asks whether the process exists.
     unsafe { libc::kill(i32::try_from(process).unwrap(), 0) == -1 }
+}
+
+/// An output whose reader has left. It is a named pipe because macOS makes `Stdio::piped()` close-on-exec only after
+/// creating it: a process another test starts in between keeps the reading end open, and the write then succeeds.
+fn abandoned_output(scratch: &Scratch) -> File {
+    let path = scratch.home.join("abandoned-output");
+    let name = CString::new(path.to_str().unwrap()).unwrap();
+    // SAFETY: `name` is a C string that outlives the call.
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), PRIVATE_FILE) }, 0, "{}", std::io::Error::last_os_error());
+    let _reader = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(&path).unwrap();
+    OpenOptions::new().write(true).open(&path).unwrap()
 }
 
 #[test]
@@ -95,10 +110,9 @@ fn a_stream_tells_the_tools_then_the_answer_then_the_result() {
 #[test]
 fn a_reader_that_left_gives_a_status_of_its_own_once_the_run_is_saved() {
     let scratch = Scratch::new("closed", json!({"claude": [claude("Done")]}));
-    let mut child = scratch.command(&["-p", "Task"]).spawn().unwrap();
 
-    drop(child.stdout.take());
+    let status = scratch.command(&["-p", "Task"]).stdout(abandoned_output(&scratch)).status().unwrap();
 
-    assert_eq!(child.wait().unwrap().code(), Some(CLOSED_OUTPUT));
+    assert_eq!(status.code(), Some(CLOSED_OUTPUT));
     assert_eq!(scratch.snapshots().len(), 1);
 }

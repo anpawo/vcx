@@ -310,7 +310,7 @@ fn hides_the_mode_in_bypass_and_the_branch_outside_a_repository(page: &Page) -> 
     page.patch(&mut state, json!({"meta": {"activeMode": "bypass", "branch": ""}}))?;
 
     same(&kinds(&page.dump()?), json!(["settings", "directory", "model", "tokens"]), "the remaining chips")?;
-    same(&page.eval("document.querySelectorAll('#chips .sep').length")?, json!(2), "the remaining separators")
+    same(&page.eval("document.querySelectorAll('#chips .sep').length")?, json!(3), "the remaining separators")
 }
 
 fn updating_tokens_keeps_the_status_bar_height(page: &Page) -> Result<(), String> {
@@ -632,8 +632,8 @@ fn rows_each_model_of_a_debate_with_its_effort_tokens_and_usage(page: &Page) -> 
     page.settle()?;
     let cut = page.eval("[...document.querySelectorAll('#chips [data-group] .pill > span')].filter(word => word.scrollWidth > word.clientWidth).map(word => word.textContent)")?;
     same(&cut, json!([]), "the words cut while the bar has room")?;
-    let bar = page.eval("[...document.querySelectorAll('#chips > :not([hidden])')].sort((a, b) => a.style.order - b.style.order).map(node => node.dataset.chip || node.dataset.group || node.textContent).slice(0, 4)")?;
-    same(&bar, json!(["settings", "directory", "|", "models"]), "the bar around the rows")?;
+    let bar = page.eval("[...document.querySelectorAll('#chips > :not([hidden])')].sort((a, b) => a.style.order - b.style.order).map(node => node.dataset.chip || node.dataset.group || node.textContent).slice(0, 5)")?;
+    same(&bar, json!(["settings", "|", "directory", "|", "models"]), "the bar around the rows")?;
     same(&page.eval("document.querySelector('[data-chip=\"usage:Astra 6.3\"]').title")?, json!("reset Thu 18h00"), "when its week resets")?;
     same(&json!(page.posted("quota").len()), json!(2), "the quota asked once for the round and once by the Models panel as it opens")
 }

@@ -160,7 +160,7 @@ function finalWidth(node) {
   return grow ? parseFloat(grow) : node.getBoundingClientRect().width;
 }
 
-// The "|" between two chips of a row, if they have one: the settings and directory chips have none of their own.
+// The "|" between two chips of a row, if they have one: the settings chip has none of its own.
 function separatorBetween(before, chip) {
   return shown.separators.get(CHIP_SIDES[before.dataset.chip] < 0 ? before.dataset.chip : chip.dataset.chip || chip.dataset.group);
 }
@@ -203,7 +203,7 @@ function packBar() {
 function barNodes(list, models) {
   return list.flatMap(spec => {
     const chip = spec.rows ? models.node : drawChip(spec);
-    if (spec.kind === 'settings' || spec.kind === 'directory') return [chip];
+    if (spec.kind === 'settings') return [chip];
     return CHIP_SIDES[spec.kind] < 0 ? [chip, separator(spec.kind)] : [separator(spec.kind), chip];
   });
 }

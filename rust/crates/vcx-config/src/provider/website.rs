@@ -49,6 +49,7 @@ pub(super) const fn facts(name: &'static str, label: &'static str, debate_script
         debate_script: Some(debate_script),
         probe_models: false,
         settings_command: None,
+        shortcuts: &[],
         environment: Environment { metered: &[], prefix: None, thread: None },
         servers: None,
         settings_page: Some(page),

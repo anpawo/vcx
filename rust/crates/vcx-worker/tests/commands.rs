@@ -73,6 +73,32 @@ fn opens_menus_and_changes_model_and_effort_by_command() {
 }
 
 #[test]
+fn one_word_switches_to_the_newest_model_of_that_name_and_waits_for_a_running_turn() {
+    let worker = codex("command-shortcut", json!({}));
+    let mut held = held(&worker);
+
+    command(&mut held, "/codex");
+    let kept = meta(held.replica.state().unwrap(), "model").clone();
+    command(&mut held, "/astra");
+    held.follow(|state| meta(state, "model") == "gpt-6.3-astra" && meta(state, "effort") == "medium");
+    command(&mut held, "/astra low");
+    held.follow(|state| meta(state, "effort") == "low");
+    command(&mut held, "/astra now");
+    held.follow(noticed("/astra takes an effort or nothing: low, medium."));
+    command(&mut held, "/model codex fixture-model high");
+    send(&mut held, "fixture:hold");
+    held.follow(|state| meta(state, "busy") == &json!(true));
+    command(&mut held, "/astra");
+    held.follow(noticed("Model change queued: astra applies when the current turn ends."));
+    let during = meta(held.replica.state().unwrap(), "model").clone();
+    held.lease.perform(&held.peer.client, "stop", json!({})).expect("the worker stops the turn");
+    held.follow(|state| meta(state, "model") == "gpt-6.3-astra");
+
+    assert_eq!((kept, during), (json!("fixture-model"), json!("fixture-model")));
+    assert_eq!(user_rows(held.replica.state().unwrap()), 1, "no command reached the model");
+}
+
+#[test]
 fn an_account_change_during_a_turn_waits_for_it_then_sends_its_prompt_on_that_account() {
     let accounts = json!({"accounts": [{"id": "codex-a", "name": "A", "provider": "codex"}, {"id": "codex-b", "name": "B", "provider": "codex"}]});
     let worker = codex("command-account", accounts);

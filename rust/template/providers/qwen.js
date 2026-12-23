@@ -57,6 +57,7 @@
     tokenHint: null,
     leavesWork: false,
     settingsCommand: ['qwen', 'Configure url, proxy, or model'],
+    shortcuts: [],
     connections,
     add: ({ entry }) => [entry('Local model', { placeholder: 'URL of a service to talk to', verb: 'Add' }, url => url && `/qwen server add ${url}`)],
   });

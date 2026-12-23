@@ -719,6 +719,18 @@ fn opens_the_command_palette_on_a_slash_and_runs_a_value_chosen_with_tab(page: &
     page.state("the palette closed", |state| state["palette"].is_null() && state["value"] == "").map(drop)
 }
 
+fn runs_each_switch_command_typed_in_full_with_return(page: &Page) -> Result<(), String> {
+    for name in ["/claude", "/fable", "/opus", "/codex", "/astra"] {
+        page.keys(name)?;
+        let listed = page.state("the palette", |state| state["value"] == name && state["palette"]["options"][0] == name)?;
+        page.press(Key::Return, NONE)?;
+        let sent = page.next("send")?["text"].clone();
+        page.eval("localStorage.removeItem('vcx.commands.used')")?;
+        check(sent == name, format!("{name} sent {sent} from {}", listed["palette"]))?;
+    }
+    Ok(())
+}
+
 fn leads_the_palette_with_the_commands_run_most(page: &Page) -> Result<(), String> {
     page.eval("localStorage.removeItem('vcx.commands.used')")?;
     let first_two = |page: &Page| page.eval(&format!("({STATE}).palette?.options.slice(0, 2)"));
@@ -1514,7 +1526,7 @@ fn keeps_only_copy_on_a_draft_no_channel_sends(page: &Page) -> Result<(), String
     check(shown["ticks"] == json!([]) && shown["copy"] == "Copy" && shown["editable"] == true && shown["mention"] == "", format!("{shown}"))
 }
 
-const TESTS: [(&str, Test); 75] = [
+const TESTS: [(&str, Test); 76] = [
     ("previews a draft picture on a click", previews_a_draft_picture_on_a_click),
     ("sends on Return and keeps Shift-Return as a new line", sends_on_return_and_keeps_shift_return_as_a_new_line),
     ("Option-Return does nothing in the composer", option_return_does_nothing_in_the_composer),
@@ -1549,6 +1561,7 @@ const TESTS: [(&str, Test); 75] = [
     ("opens the command palette on a slash and runs a value chosen with Tab", opens_the_command_palette_on_a_slash_and_runs_a_value_chosen_with_tab),
     ("Return runs a command typed in full and completes a partial one", return_runs_a_command_typed_in_full_and_completes_a_partial_one),
     ("leads the palette with the commands run most", leads_the_palette_with_the_commands_run_most),
+    ("runs each switch command typed in full with Return", runs_each_switch_command_typed_in_full_with_return),
     ("a command VCX answers leaves the composer at once and a skill flies", a_command_vcx_answers_leaves_the_composer_at_once_and_a_skill_flies),
     ("Escape closes the palette until the query changes", escape_closes_the_palette_until_the_query_changes),
     ("offers the efforts of a model listed by its alias", offers_the_efforts_of_a_model_listed_by_its_alias),

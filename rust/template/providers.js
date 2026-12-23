@@ -36,6 +36,8 @@
     leavesWork: 'boolean',
     // `[command, what it does]`: the one that changes its own settings.
     settingsCommand: 'object?',
+    // The commands that switch a session to it in one word: its own name, or the word that ends a model's (`opus`).
+    shortcuts: 'object',
     // `(known, kit)`: its blocks of the Accounts tab beside his saved accounts, then the rows it adds to Add.
     connections: 'function',
     add: 'function',

@@ -81,6 +81,7 @@ pub(super) const FACTS: Facts = Facts {
     debate_script: None,
     probe_models: false,
     settings_command: None,
+    shortcuts: &["claude", "fable", "opus"],
     environment: Environment { metered: &["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"], prefix: Some("CLAUDE"), thread: Some("CLAUDE_CODE_SESSION_ID") },
     servers: None,
     settings_page: None,

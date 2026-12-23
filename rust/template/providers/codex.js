@@ -16,6 +16,7 @@ window.vcxProviders.add({
   tokenHint: null,
   leavesWork: false,
   settingsCommand: null,
+  shortcuts: ['codex', 'astra'],
   connections: () => [],
   add: () => [],
 });

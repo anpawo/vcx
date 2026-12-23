@@ -16,6 +16,7 @@ window.vcxProviders.add({
   tokenHint: 'What claude setup-token prints',
   leavesWork: true,
   settingsCommand: null,
+  shortcuts: ['claude', 'fable', 'opus'],
   connections: () => [],
   add: () => [],
 });

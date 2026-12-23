@@ -155,7 +155,9 @@ fn result(method: &str) -> Value {
         "account/read" => json!({"account": {"type": "chatgpt"}}),
         "thread/start" | "thread/resume" => json!({"thread": {"id": THREAD}, "model": "fixture-model", "approvalPolicy": "never", "sandbox": {"type": "dangerFullAccess"}}),
         "thread/list" | "thread/turns/list" => json!({"data": []}),
-        "model/list" => json!({"data": [{"id": "fixture-model", "defaultReasoningEffort": "high", "supportedReasoningEfforts": [{"reasoningEffort": "high"}]}]}),
+        "model/list" => json!({"data": [{"id": "fixture-model", "defaultReasoningEffort": "high", "supportedReasoningEfforts": [{"reasoningEffort": "high"}]},
+            {"id": "gpt-6.2-astra", "defaultReasoningEffort": "low", "supportedReasoningEfforts": [{"reasoningEffort": "low"}]},
+            {"id": "gpt-6.3-astra", "defaultReasoningEffort": "medium", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}]}]}),
         "turn/start" => json!({"turn": {"id": TURN}}),
         _ => json!({}),
     }

@@ -71,6 +71,7 @@ pub(super) const FACTS: Facts = Facts {
     debate_script: Some("ask-codex.sh"),
     probe_models: true,
     settings_command: None,
+    shortcuts: &["codex", "astra"],
     environment: Environment { metered: &["OPENAI_API_KEY", "CODEX_API_KEY"], prefix: None, thread: None },
     servers: None,
     settings_page: None,

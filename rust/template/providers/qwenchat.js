@@ -28,6 +28,7 @@
     tokenHint: null,
     leavesWork: false,
     settingsCommand: null,
+    shortcuts: [],
     connections,
     add: () => [],
   });

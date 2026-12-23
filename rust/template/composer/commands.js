@@ -8,6 +8,7 @@ const PROVIDERS = window.vcxProviders.all;
 // The commands VCX itself runs: name, what it does, takes an argument.
 const APP_COMMANDS = [
   ['model', 'Choose provider, model, and reasoning effort', true],
+  ...PROVIDERS.flatMap(({ name, label, shortcuts }) => shortcuts.map(word => [word, word === name ? `Switch to ${label}` : `Switch to the newest ${word[0].toUpperCase()}${word.slice(1)}`, false])),
   ['account', 'Use, enable, disable, or rename a subscription account', true], ['perms', 'Choose bypass / YOLO or ask for approval', true],
   ['dir', 'Change the working directory', true], ['resume', 'Choose a saved conversation', true],
   ['effort', 'Set reasoning effort for the active model', true], ['reconnect', 'Reconnect the current conversation', false],

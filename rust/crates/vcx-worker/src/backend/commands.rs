@@ -1,7 +1,7 @@
 //! The slash commands the worker answers itself: an error becomes a notice, and a command that needs a choice answers the menu to open.
 
 use super::accounts::ACCOUNT_OPERATIONS;
-use super::{Object, SessionBackend, object};
+use super::{Object, SessionBackend, object, shortcuts};
 use crate::fallback;
 use crate::providers::{self, Configure};
 use serde_json::{Value, json};
@@ -20,7 +20,7 @@ const FRONTEND_COMMANDS: [&str; 2] = ["/login", "/quit"];
 
 const MODE_TIMEOUT: Duration = Duration::from_secs(20);
 const RELEASE_DATE_DIGITS: usize = 8;
-const CHANGING: &str = "A connection change is already in progress.";
+pub(super) const CHANGING: &str = "A connection change is already in progress.";
 
 /// What the settings command `name` of a provider runs.
 fn settings_command(name: &str) -> Option<Configure> {
@@ -32,6 +32,7 @@ fn settings_command(name: &str) -> Option<Configure> {
 static APP_COMMANDS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     let mut commands = vec!["model", "account", "perms", "dir", "resume", "effort", "reconnect", "login"];
     commands.extend(Provider::ALL.into_iter().filter_map(|provider| provider.facts().settings_command.as_ref()).map(|own| own.command));
+    commands.extend(Provider::ALL.into_iter().flat_map(|provider| provider.facts().shortcuts));
     commands.extend(["skills", "repo", "quit"]);
     commands
 });
@@ -161,6 +162,9 @@ impl SessionBackend {
 
     async fn run_command(self: &Rc<Self>, text: &str, original: &str, verb: &str, argument: &str) -> Result<Reply, String> {
         let provider = self.session.borrow().provider;
+        if let Some(target) = shortcuts::target(&verb[1..]) {
+            return self.take_shortcut(target, &verb[1..], argument).await.map(|()| None);
+        }
         match verb {
             "/provider" | "/model" => self.change_provider(argument).await,
             "/perms" => self.change_mode(argument).await,
@@ -292,7 +296,7 @@ impl SessionBackend {
 
     /// The provider `choice` takes the conversation over unless it already runs it; its account is the one `/account`
     /// chose, else its first.
-    async fn take_provider(self: &Rc<Self>, choice: &str) -> Result<(), String> {
+    pub(super) async fn take_provider(self: &Rc<Self>, choice: &str) -> Result<(), String> {
         let settings = self.settings();
         let previous = self.provider_choice.replace(Some(choice.to_owned()));
         let provider = Provider::named(choice);

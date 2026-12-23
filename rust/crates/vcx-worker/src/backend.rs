@@ -13,6 +13,7 @@ mod records;
 mod recovery;
 mod refresh;
 mod sending;
+mod shortcuts;
 mod upkeep;
 
 use crate::fleet;

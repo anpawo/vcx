@@ -53,6 +53,8 @@ pub struct Facts {
     pub probe_models: bool,
     /// The command that changes its own settings.
     pub settings_command: Option<SettingsCommand>,
+    /// The commands that switch a session to it in one word: its own name, or the word that ends a model's (`opus`).
+    pub shortcuts: &'static [&'static str],
     /// What it reads from the environment, withheld from everything VCX starts.
     pub environment: Environment,
     /// The servers he can add to it, each a connection of its own in his settings.

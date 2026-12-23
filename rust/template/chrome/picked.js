@@ -2,6 +2,7 @@
 // of provider starts an agent, and the chip kept the old model until then.
 
 import { effectiveEffort } from './facts.js';
+import { modelOffer } from './popovers.js';
 import { state } from './state.js';
 
 // A pick no state confirms gives its place back to what the session runs.
@@ -11,6 +12,15 @@ export const PICK_SPINNER_MS = 300;
 let pick = null;
 
 const notices = () => [...state.rows.values()].filter(row => row.kind === 'notice').length;
+
+// The `/model` command a model's shortcut stands for (`/opus`), the worker's own reading of it (`backend/shortcuts.rs`).
+function written(text) {
+  const word = text.trim().slice(1), provider = window.vcxProviders.all.find(({ name, shortcuts }) => word !== name && shortcuts.includes(word));
+  if (!provider) return text;
+  const offer = modelOffer(provider.name);
+  const model = offer.models.find(id => (offer.resolved(id) || id).split('-').findLast(part => !/^[\d.]+$/.test(part)) === word);
+  return model ? offer.pick(model) : text;
+}
 
 function asked(text) {
   const [verb, ...words] = text.trim().split(/\s+/), meta = state.meta, current = window.vcxProviders.nameOf(meta);
@@ -30,7 +40,7 @@ function taken({ provider, model, alias, effort }) {
 
 // Whether `text` picks a model the chip can already show; during a turn the change waits, and a notice says so.
 export function pickCommand(text) {
-  const wanted = state.meta.busy ? null : asked(text);
+  const wanted = state.meta.busy ? null : asked(written(text));
   if (!wanted) return false;
   pick = taken(wanted) ? null : { ...wanted, at: performance.now(), notices: notices() };
   return true;

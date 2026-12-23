@@ -674,10 +674,10 @@ fn knows_each_provider_as_the_app_does(page: &Page) -> Result<(), String> {
         let facts = provider.facts();
         json!({"name": facts.name, "label": facts.label, "isDefault": provider == Provider::default(), "signIn": facts.login.is_some(), "token": provider.token().is_some(),
             "fallbackEffort": facts.fallback_effort,
-            "leavesWork": facts.subagents == Subagents::Background, "settingsCommand": facts.settings_command.as_ref().map(|own| json!([own.command, own.detail]))})
+            "leavesWork": facts.subagents == Subagents::Background, "settingsCommand": facts.settings_command.as_ref().map(|own| json!([own.command, own.detail])), "shortcuts": facts.shortcuts})
     }).collect();
 
-    let drawn = page.eval("window.vcxProviders.all.map(({ name, label, isDefault, signIn, tokenHint, fallbackEffort, leavesWork, settingsCommand }) => ({ name, label, isDefault, signIn, token: tokenHint !== null, fallbackEffort, leavesWork, settingsCommand }))")?;
+    let drawn = page.eval("window.vcxProviders.all.map(({ name, label, isDefault, signIn, tokenHint, fallbackEffort, leavesWork, settingsCommand, shortcuts }) => ({ name, label, isDefault, signIn, token: tokenHint !== null, fallbackEffort, leavesWork, settingsCommand, shortcuts }))")?;
 
     check(loaded.iter().all(Option::is_some) && loaded.is_sorted(), format!("index.html loads each provider's file, in their order: {loaded:?}"))?;
     same(&drawn, Value::Array(stated), "the providers")
@@ -752,6 +752,14 @@ fn shows_the_picked_model_in_its_chip_before_the_worker_answers(page: &Page) -> 
 
     page.until(chip, json!("Fable 5.2 - high"))?;
     check(before != json!("Fable 5.2 - high"), "the chip named the model before the click")
+}
+
+fn shows_the_model_a_shortcut_names_in_its_chip_before_the_worker_answers(page: &Page) -> Result<(), String> {
+    page.show(&picker_snapshot())?;
+
+    page.eval("document.dispatchEvent(new CustomEvent('vcx:command', { detail: '/fable' }))")?;
+
+    page.until("document.querySelector('#chips [data-chip=model] span').textContent", json!("Fable 5.2 - high"))
 }
 
 fn takes_a_models_default_effort_when_it_lacks_the_one_in_use(page: &Page) -> Result<(), String> {
@@ -2058,7 +2066,7 @@ fn an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waitin
     ]), "the waiting answer keeps its ending alone and the Done said with a task open gives way to the task's question")
 }
 
-const TESTS: [(&str, Test); 110] = [
+const TESTS: [(&str, Test); 111] = [
     ("a removed task leaves the panel and a later update brings it back", a_removed_task_leaves_the_panel_and_a_later_update_brings_it_back),
     ("an open task's question follows an answer that asks nothing and never a waiting band", an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waiting_band),
     ("shows research steps and updates them in the right sidebar", shows_research_steps_and_updates_them_in_the_right_sidebar),
@@ -2106,6 +2114,7 @@ const TESTS: [(&str, Test); 110] = [
     ("lists each kind's newest model only and keeps an older one in use", lists_each_kinds_newest_model_only_and_keeps_an_older_one_in_use),
     ("changes the model with a click keeping an effort it has", changes_the_model_with_a_click_keeping_an_effort_it_has),
     ("shows the picked model in its chip before the worker answers", shows_the_picked_model_in_its_chip_before_the_worker_answers),
+    ("shows the model a shortcut names in its chip before the worker answers", shows_the_model_a_shortcut_names_in_its_chip_before_the_worker_answers),
     ("takes a model's default effort when it lacks the one in use", takes_a_models_default_effort_when_it_lacks_the_one_in_use),
     ("changes the effort with a click", changes_the_effort_with_a_click),
     ("lists another provider's models and switches only once one is picked", lists_another_providers_models_and_switches_only_once_one_is_picked),

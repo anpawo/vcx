@@ -37,6 +37,7 @@ pub(super) const FACTS: Facts = Facts {
     debate_script: Some("ask-agy.sh"),
     probe_models: true,
     settings_command: None,
+    shortcuts: &[],
     environment: Environment { metered: &[], prefix: None, thread: None },
     servers: None,
     settings_page: None,

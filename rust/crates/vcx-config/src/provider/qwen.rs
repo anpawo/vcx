@@ -40,6 +40,7 @@ pub(super) const FACTS: Facts = Facts {
     debate_script: Some("ask-qwen.sh"),
     probe_models: false,
     settings_command: Some(SettingsCommand { command: "qwen", detail: "Configure url, proxy, or model" }),
+    shortcuts: &[],
     environment: Environment { metered: &[], prefix: None, thread: None },
     servers: Some(settings::SERVERS),
     settings_page: Some(settings::page),

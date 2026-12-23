@@ -328,7 +328,7 @@ footer .glide .pg-bar { width: calc(var(--value, 0) * 1%); transform: none; back
 /* The working red reads apart from the waiting orange: a stronger wash (18/12). */
 #tasks .card[data-state=working] { --wash: 24%; }
 #tasks .card[data-state=working]:enabled:not([aria-current]):hover { --wash: 32%; }
-#tasks .card[aria-current] { --wash: 50%; }
+#tasks .card[aria-current] { --wash: 62%; }
 #tasks .card:focus-visible { box-shadow: 0 0 0 2px #4c90f0, var(--lift); }
 /* Its age beside the name. */
 #tasks .name { min-width: 0; }

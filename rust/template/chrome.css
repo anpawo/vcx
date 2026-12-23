@@ -333,11 +333,8 @@ footer .glide .pg-bar { width: calc(var(--value, 0) * 1%); transform: none; back
 /* Its age beside the name. */
 #tasks .name { min-width: 0; }
 #tasks .age { flex: none; color: rgb(0 0 0 / .5); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
-/* A session whose task is over: a fainter card. */
-#tasks .card[data-look=done] { --wash: 6%; border-color: color-mix(in srgb, var(--full) 50%, transparent); box-shadow: none; }
+/* A session whose task is over: a lighter name. */
 #tasks .card[data-look=done]:not([aria-current]) { font-weight: 500; }
-#tasks .card[data-look=done]:enabled:not([aria-current]):hover { --wash: 14%; }
-#tasks .card[data-look=done][aria-current] { --wash: 40%; }
 
 
 /* The session panel down the window's left side. */

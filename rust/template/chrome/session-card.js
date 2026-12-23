@@ -20,7 +20,7 @@ const age = since => {
 };
 
 // `asks`: its reply ended on a question for him, so it is his turn as much as an approval is. `done`: its task is
-// over, a fainter card.
+// over, a lighter name.
 function cardLook({ state, latest }) {
   if (state === 'ready' && latest?.ending === 'next') return 'asks';
   if (state === 'ready' && latest?.ending === 'done') return 'done';

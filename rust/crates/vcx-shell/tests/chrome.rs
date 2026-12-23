@@ -1180,25 +1180,25 @@ fn keeps_its_own_card_marked_when_a_click_brings_another_window_up(page: &Page) 
     same(&page.eval("[...document.querySelectorAll('#tasks .card[aria-current]')].map(card => card.dataset.id)")?, json!(["W1"]), "the marked card")
 }
 
-fn shows_on_each_card_what_its_session_asks_and_shrinks_the_done_ones(page: &Page) -> Result<(), String> {
-    const CARDS: &str = "[...document.querySelectorAll('#tasks .card')].map(card => [card.dataset.look, card.querySelector('.age')?.textContent ?? null, card.querySelector('.note')?.textContent ?? null, card.ariaLabel])";
+fn marks_the_cards_whose_session_asks_and_shrinks_the_done_ones(page: &Page) -> Result<(), String> {
+    const CARDS: &str = "[...document.querySelectorAll('#tasks .card')].map(card => [card.dataset.look, card.querySelector('.age')?.textContent ?? null, card.ariaLabel])";
     const HEIGHTS: &str = "[...document.querySelectorAll('#tasks .card')].map(card => card.offsetHeight)";
     page.show(&demo()?)?;
     let hour_ago = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() - 3700.0;
     let entry = |id: &str, state: &str, latest: Value| json!({"id": id, "group": "/Users/demo/self/vcx", "task": id, "state": state, "current": false, "latest": latest});
     page.deliver(json!({"type": "tasks", "entries": [
-        entry("Asks", "ready", json!({"text": "Ship it?", "ending": "next", "since": hour_ago})),
-        entry("Works", "working", json!({"text": "Running the tests", "ending": null, "since": null})),
-        entry("Over", "ready", json!({"text": "shipped.", "ending": "done", "since": hour_ago})),
+        entry("Asks", "ready", json!({"ending": "next", "since": hour_ago})),
+        entry("Works", "working", json!({"ending": null, "since": null})),
+        entry("Over", "ready", json!({"ending": "done", "since": hour_ago})),
         entry("New", "fresh", Value::Null)
     ]}))?;
 
     let (cards, heights) = (page.eval(CARDS)?, page.eval(HEIGHTS)?);
 
-    same(&cards, json!([["asks", "1 h", "Ship it?", "Asks, waiting for you, Ship it?"], ["told", null, "Running the tests", "Works, working, Running the tests"],
-        ["done", "1 h", null, "Over, ready, shipped."], ["plain", null, null, "New, new"]]), "the cards")?;
+    same(&cards, json!([["asks", "1 h", "Asks, waiting for you"], ["plain", null, "Works, working"],
+        ["done", "1 h", "Over, ready"], ["plain", null, "New, new"]]), "the cards")?;
     let tall: Vec<i64> = heights.as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
-    check(tall.len() == 4 && tall[0] == tall[1] && tall[0] > tall[3] && tall[3] > tall[2], format!("the cards are {tall:?} tall"))
+    check(tall.len() == 4 && tall[0] == tall[1] && tall[1] == tall[3] && tall[3] > tall[2], format!("the cards are {tall:?} tall"))
 }
 
 // Fleet's sub-cards: a project's own windows first, then each sub-project's under its name, all inside the project.
@@ -2177,7 +2177,7 @@ const TESTS: [(&str, Test); 113] = [
     ("lists every window's task by project and brings one up", lists_every_windows_task_by_project_and_brings_one_up),
     ("lets the click that brings the window forward act on the side panel only", lets_the_click_that_brings_the_window_forward_act_on_the_side_panel_only),
     ("keeps its own card marked when a click brings another window up", keeps_its_own_card_marked_when_a_click_brings_another_window_up),
-    ("shows on each card what its session asks and shrinks the done ones", shows_on_each_card_what_its_session_asks_and_shrinks_the_done_ones),
+    ("marks the cards whose session asks and shrinks the done ones", marks_the_cards_whose_session_asks_and_shrinks_the_done_ones),
     ("names each sub-project between the cards of its project", names_each_sub_project_between_the_cards_of_its_project),
     ("never says there is no session", never_says_there_is_no_session),
     ("scrolls the task bar under the wheel from the page", scrolls_the_task_bar_under_the_wheel_from_the_page),

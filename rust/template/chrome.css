@@ -330,11 +330,9 @@ footer .glide .pg-bar { width: calc(var(--value, 0) * 1%); transform: none; back
 #tasks .card[data-state=working]:enabled:not([aria-current]):hover { --wash: 32%; }
 #tasks .card[aria-current] { --wash: 50%; font-weight: 700; }
 #tasks .card:focus-visible { box-shadow: 0 0 0 2px #4c90f0, var(--lift); }
-/* Its age beside the name, and what it asks or works on under both. */
-#tasks .card { flex-wrap: wrap; gap: 0 8px; }
+/* Its age beside the name. */
 #tasks .name { min-width: 0; }
 #tasks .age { flex: none; color: rgb(0 0 0 / .5); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
-#tasks .note { flex: 0 0 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: rgb(0 0 0 / .68); font-size: 12px; line-height: 17px; font-weight: 400; }
 /* A session whose task is over: a small card. */
 #tasks .card[data-look=done] { --wash: 6%; padding-block: 4px; border-color: color-mix(in srgb, var(--full) 50%, transparent); box-shadow: none; font-size: 12.5px; }
 #tasks .card[data-look=done]:not([aria-current]) { font-weight: 500; }

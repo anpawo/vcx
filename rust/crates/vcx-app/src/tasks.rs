@@ -421,7 +421,7 @@ mod tests {
 
     #[test]
     fn marks_only_the_receiving_window_current_and_gives_each_its_progress() {
-        let entries = [Entry { id: "A".into(), group: "/p".into(), sub: String::new(), task: "one".into(), state: "working", loose: false, progress: Some(0.4), latest: Some(Latest { text: "Ship it?".into(), ending: Some("next".into()), since: Some(5.0) }) }, Entry { id: "B".into(), group: "/q".into(), sub: "app".into(), task: "two".into(), state: "ready", loose: false, progress: None, latest: None }];
+        let entries = [Entry { id: "A".into(), group: "/p".into(), sub: String::new(), task: "one".into(), state: "working", loose: false, progress: Some(0.4), latest: Some(Latest { ending: Some("next".into()), since: Some(5.0) }) }, Entry { id: "B".into(), group: "/q".into(), sub: "app".into(), task: "two".into(), state: "ready", loose: false, progress: None, latest: None }];
 
         let sent = message(&entries, "B", |id| id == "B");
 
@@ -430,6 +430,6 @@ mod tests {
         assert_eq!(sent["entries"][1], json!({"id": "B", "group": "/q", "sub": "app", "task": "two", "state": "ready", "current": true, "progress": null, "latest": null, "elsewhere": false}));
         assert_eq!(sent["entries"][0]["elsewhere"], true);
         assert_eq!(sent["entries"][0]["progress"], 0.4);
-        assert_eq!(sent["entries"][0]["latest"], json!({"text": "Ship it?", "ending": "next", "since": 5.0}));
+        assert_eq!(sent["entries"][0]["latest"], json!({"ending": "next", "since": 5.0}));
     }
 }

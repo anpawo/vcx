@@ -62,7 +62,7 @@ pub struct Summary {
     /// The effort the next turn runs at, and the efforts each model of its list takes.
     pub effort: Option<String>,
     pub model_efforts: Object,
-    /// What its card says under its name; `None` before the first prompt.
+    /// How its last reply ended and when, for its card; `None` before the first prompt.
     pub latest: Option<Latest>,
     /// (kind, text) with Fleet's kinds: user, tool, assistant.
     pub preview: Vec<(&'static str, String)>,

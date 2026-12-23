@@ -52,27 +52,10 @@ pub fn answer(markdown: &str) -> (String, Option<Vec<Value>>) {
     (html, tasks)
 }
 
-/// The band a reply ends on, `next`, `waiting` or `done`, with its words as plain text.
-pub fn ending(markdown: &str) -> Option<(&'static str, String)> {
+/// The band a reply ends on: `next`, `waiting` or `done`.
+pub fn ending(markdown: &str) -> Option<&'static str> {
     let last = markdown.lines().rev().find(|line| !line.trim().is_empty())?.trim();
-    let (prefix, class) = ANSWER_LINES.iter().find(|(prefix, _)| last.starts_with(prefix)).filter(|(_, class)| *class != "short")?;
-    Some((class, plain(&last[prefix.len()..])))
-}
-
-/// The first line of a text that has words, as plain text and without its answer mark.
-pub fn first_line(markdown: &str) -> String {
-    markdown.lines().map(|line| {
-        let line = line.trim();
-        plain(ANSWER_LINES.iter().find_map(|(prefix, _)| line.strip_prefix(prefix)).unwrap_or(line))
-    }).find(|line| !line.is_empty()).unwrap_or_default()
-}
-
-fn plain(line: &str) -> String {
-    let words: String = Parser::new(line).filter_map(|event| match event {
-        Event::Text(text) | Event::Code(text) | Event::InlineHtml(text) | Event::Html(text) => Some(text.into_string()),
-        _ => None,
-    }).collect();
-    words.trim().to_owned()
+    ANSWER_LINES.iter().find(|(prefix, _)| last.starts_with(prefix)).map(|(_, class)| *class).filter(|class| *class != "short")
 }
 
 fn render(markdown: &str, mut tasks: Option<&mut Option<Vec<Value>>>) -> String {

@@ -1,4 +1,4 @@
-// One session's card in the Sessions block: its name, how long ago it last changed hands, and what it asks or works on.
+// One session's card in the Sessions block: its name and how long ago it last changed hands.
 
 import { make } from '../dom.js';
 import { barPercent } from './parts.js';
@@ -20,17 +20,19 @@ const age = since => {
 };
 
 // `asks`: its reply ended on a question for him, so it is his turn as much as an approval is. `done`: its task is
-// over, a smaller card. `told`: it has a line under its name.
+// over, a smaller card.
 export function cardLook({ state, latest }) {
   if (state === 'ready' && latest?.ending === 'next') return 'asks';
   if (state === 'ready' && latest?.ending === 'done') return 'done';
-  return latest?.text ? 'told' : 'plain';
+  return 'plain';
 }
 
-function line(card, name, text) {
-  let node = card.querySelector(`.${name}`);
-  if (!text) return node?.remove();
-  if (!node) card.append(node = make('span', name));
+function paintAge(card) {
+  const { since } = card.dataset;
+  let node = card.querySelector('.age');
+  if (!since) return node?.remove();
+  if (!node) card.append(node = make('span', 'age'));
+  const text = age(Number(since));
   if (node.textContent !== text) node.textContent = text;
 }
 
@@ -45,21 +47,20 @@ export function taskCard(entry) {
 }
 
 export function paintCard(card, entry) {
-  const name = card.querySelector('.name'), look = cardLook(entry), { text = '', since } = entry.latest ?? {};
+  const name = card.querySelector('.name'), look = cardLook(entry);
   card.dataset.state = entry.state;
   card.dataset.look = look;
   card.style.setProperty('--full', TASK_COLORS[look === 'asks' ? 'waiting' : entry.state]);
   card.toggleAttribute('aria-current', Boolean(entry.current));
   card.toggleAttribute('data-loading', entry.progress != null);
   card.style.setProperty('--value', barPercent(entry.progress));
-  card.setAttribute('aria-label', [entry.task, look === 'asks' ? TASK_STATES.waiting : TASK_STATES[entry.state], text].filter(Boolean).join(', '));
+  card.setAttribute('aria-label', `${entry.task}, ${TASK_STATES[look === 'asks' ? 'waiting' : entry.state]}`);
   if (name.textContent !== entry.task) name.textContent = entry.task;
-  card.dataset.since = since ?? '';
-  line(card, 'age', since ? age(since) : '');
-  line(card, 'note', look === 'done' ? '' : text);
+  card.dataset.since = entry.latest?.since ?? '';
+  paintAge(card);
 }
 
 setInterval(() => {
   if (document.hidden) return;
-  for (const card of document.querySelectorAll('#tasks .card:not([data-since=""])')) line(card, 'age', age(Number(card.dataset.since)));
+  document.querySelectorAll('#tasks .card').forEach(paintAge);
 }, AGE_TICK_MS);

@@ -34,6 +34,10 @@ pub enum Message {
     Connecting(u64),
     Worker(u64, Event),
     Attached(u64, Result<Attachment, String>),
+    /// No worker listens on the session's socket: its owner starts one, then answers with `Revive`.
+    WorkerGone,
+    /// A worker was started again, for the saved conversation `resume` when there is one.
+    Revive { resume: Option<String> },
     Notice(String),
     /// The menu a command answered, as the composer's text that opens it (`/model `).
     CommandQuery(String),
@@ -60,6 +64,8 @@ pub enum Output {
     /// A `full` or `patch` view of a linked session's chat, the page's own messages.
     LinkedChat(Value),
     Closed(String),
+    /// The session has no worker: the owner starts one and answers with `Message::Revive`.
+    WorkerGone,
     /// The session asked to end did: none; or why the worker kept it.
     Ended(Option<String>),
 }
@@ -229,6 +235,8 @@ impl<E: Fn(Output)> Session<E> {
             Message::Attached(connection, Ok(_)) if self.dropped == Some(connection) => self.ask(Command::Connect),
             Message::Attached(_, Ok(attachment)) => self.attach(&attachment),
             Message::Attached(_, Err(problem)) => self.link_is("lost", &problem),
+            Message::WorkerGone => (self.emit)(Output::WorkerGone),
+            Message::Revive { resume } => self.ask(Command::Revive { resume }),
             Message::Notice(text) => self.page(json!({"type": "notice", "text": text})),
             Message::CommandQuery(query) => self.page(json!({"type": "commandQuery", "text": query})),
             Message::End => match &self.link {

@@ -14,7 +14,7 @@ use tao::event_loop::EventLoopWindowTarget;
 use tao::window::WindowBuilder;
 use vcx_proto::AttachRequest;
 use vcx_shell::pane::{self, Pane};
-use vcx_shell::session::Source;
+use vcx_shell::session::{Message, Source};
 
 /// 780 wide for the transcript and the composer, 200 for the task bar, which always shows.
 const MIN_WINDOW_SIZE: (f64, f64) = (980.0, 560.0);
@@ -55,15 +55,37 @@ impl App {
     /// Starts the worker of `socket` in `state`, the app's own state folder when none. The settings file is read again
     /// each time, so the worker it names applies from the next session on.
     pub(super) fn start_worker(&mut self, socket: &Path, cwd: &str, state: Option<&Path>) {
+        // The link asks again for a worker that never answers, and the window then says why there is none.
+        if let Err(problem) = self.try_start_worker(socket, cwd, state) {
+            eprintln!("vcx-rust: {problem}");
+        }
+    }
+
+    fn try_start_worker(&mut self, socket: &Path, cwd: &str, state: Option<&Path>) -> Result<(), String> {
         let (fresh, _) = settings::read(&self.homes.settings());
         (self.settings.worker, self.settings.worker_arguments) = (fresh.worker, fresh.worker_arguments);
         let state = state.map_or_else(|| self.homes.worker_state(), Path::to_owned);
-        match worker::ensure(&self.settings, &self.homes, socket, cwd, &state) {
-            Ok(Some(child)) => self.reaper.watch(child),
-            Ok(None) => {}
-            // The link keeps trying the socket and the window says it is not connected.
-            Err(problem) => eprintln!("vcx-rust: {problem}"),
+        if let Some(child) = worker::ensure(&self.settings, &self.homes, socket, cwd, &state)? {
+            self.reaper.watch(child);
         }
+        Ok(())
+    }
+
+    /// Starts the worker of a window left without one, on its saved conversation when it has one. A session that is
+    /// closing, or on its way to a new build, keeps none.
+    pub(super) fn revive_worker(&mut self, key: u64) {
+        let Some(win) = self.windows.get(&key) else { return };
+        if self.closing.iter().any(|(id, _)| *id == win.session_id) || self.being_handed(key) {
+            return;
+        }
+        let (socket, cwd, state) = (win.socket.clone(), win.cwd.clone(), win.state_directory.clone());
+        let resume = win.record_id.as_ref().map(|record| format!("native:{record}"));
+        let started = self.try_start_worker(&socket, &cwd, state.as_deref());
+        let Some(win) = self.windows.get_mut(&key) else { return };
+        if let Err(problem) = started {
+            win.pane.note(problem);
+        }
+        win.pane.tell(Message::Revive { resume });
     }
 
     /// The window's key, none when it cannot open.

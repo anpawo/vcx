@@ -2,6 +2,7 @@
 
 use crate::session::Message;
 use serde_json::Value;
+use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
@@ -10,8 +11,12 @@ use vcx_proto::{AttachRequest, Attachment, Client, Error, Lease};
 
 /// A worker that moves to a new build closes its socket and opens it again within a few seconds.
 const CONNECT_ATTEMPTS: u32 = 50;
-const CONNECT_RETRY: Duration = Duration::from_millis(200);
+const CONNECT_RETRY: Duration = if cfg!(test) { Duration::from_millis(2) } else { Duration::from_millis(200) };
 const DISCONNECTED: &str = "The session runtime is disconnected.";
+const RESTARTING: &str = "The session's worker is not running. Restarting it…";
+const NOT_STARTED: &str = "The session's worker did not start. Pick a model to try again.";
+/// Workers asked for in a row without one answering, before the window waits for the user to act.
+const MAX_REVIVALS: u32 = 3;
 /// Refusals a worker can lift by itself (a new build, a closed session): the window asks again at this pace.
 const PASSING_REFUSALS: [&str; 2] = ["snapshotTooLarge", "busy"];
 const REFUSED_RETRY: Duration = if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(20) };
@@ -20,6 +25,8 @@ pub enum Command {
     Connect,
     /// Asks for a fresh snapshot on the connection already open.
     Attach,
+    /// The owner started a worker again: connects to it, on the saved conversation `resume` when there is one.
+    Revive { resume: Option<String> },
     Perform { action: &'static str, params: Value },
     /// Ends the session: the worker saves its conversation and closes it.
     End,
@@ -28,7 +35,7 @@ pub enum Command {
 
 pub fn spawn(socket: PathBuf, request: AttachRequest, session: Sender<Message>) -> (Sender<Command>, JoinHandle<()>) {
     let (sender, commands) = mpsc::channel();
-    let link = Link { socket, request, session, client: None, lease: None, attempt: 0, refused: false };
+    let link = Link { socket, request, session, client: None, lease: None, attempt: 0, refused: false, revivals: 0, reviving: false, waiting: Vec::new() };
     let thread = thread::Builder::new().name("vcx-link".into()).spawn(move || link.run(commands)).expect("a thread for the runtime link");
     (sender, thread)
 }
@@ -43,6 +50,11 @@ struct Link {
     attempt: u64,
     /// The last connect was refused for a reason that can pass, so it is tried again.
     refused: bool,
+    revivals: u32,
+    /// The owner was asked for a worker and has not answered yet.
+    reviving: bool,
+    /// What the user did with no worker to take it, performed once one is attached.
+    waiting: Vec<(&'static str, Value)>,
 }
 
 impl Link {
@@ -56,6 +68,7 @@ impl Link {
             match command {
                 Command::Connect => self.connect(),
                 Command::Attach => self.attach(),
+                Command::Revive { resume } => self.revive(resume),
                 Command::Perform { action, params } => self.perform(action, params),
                 Command::End => self.end(),
                 Command::Close => break,
@@ -71,7 +84,7 @@ impl Link {
     }
 
     fn connect(&mut self) {
-        let mut failure = String::new();
+        let (mut failure, mut gone) = (String::new(), false);
         self.refused = false;
         for _ in 0..CONNECT_ATTEMPTS {
             self.attempt += 1;
@@ -84,14 +97,40 @@ impl Link {
                 // The worker answered and refused: asking again gets the same answer.
                 Err(Error::Fault(fault)) => {
                     self.refused = PASSING_REFUSALS.contains(&fault.code.as_str());
-                    failure = fault.message;
+                    (failure, gone) = (fault.message, false);
                     break;
                 }
-                Err(error) => failure = error.to_string(),
+                Err(error) => (failure, gone) = (error.to_string(), no_worker(&error)),
             }
             thread::sleep(CONNECT_RETRY);
         }
+        if gone {
+            failure = if self.revivals < MAX_REVIVALS { RESTARTING } else { NOT_STARTED }.into();
+        }
         self.tell(Message::Attached(self.attempt, Err(failure)));
+        if gone && self.revivals < MAX_REVIVALS {
+            self.ask_for_worker();
+        }
+    }
+
+    fn ask_for_worker(&mut self) {
+        if !self.reviving {
+            self.reviving = true;
+            self.revivals += 1;
+            self.tell(Message::WorkerGone);
+        }
+    }
+
+    fn revive(&mut self, resume: Option<String>) {
+        self.reviving = false;
+        if self.lease.is_some() {
+            return;
+        }
+        self.request.existing_only = false;
+        if resume.is_some() {
+            self.request.resume = resume;
+        }
+        self.connect();
     }
 
     fn open(&mut self) -> Result<Attachment, Error> {
@@ -116,11 +155,15 @@ impl Link {
         // The first prompt and the thread to resume belong to the first attach only.
         self.request.prompt.clear();
         self.request.resume = None;
+        self.revivals = 0;
         self.tell(Message::Attached(self.attempt, Ok(attachment)));
+        for (action, params) in std::mem::take(&mut self.waiting) {
+            self.perform(action, params);
+        }
     }
 
     fn perform(&mut self, action: &'static str, params: Value) {
-        let (Some(client), Some(lease)) = (&self.client, &mut self.lease) else { return self.tell(Message::Notice(DISCONNECTED.into())) };
+        let (Some(client), Some(lease)) = (&self.client, &mut self.lease) else { return self.wait_for_worker(action, params) };
         match lease.perform(client, action, params) {
             Ok(answer) => {
                 if let Some(query) = answer.get("commandQuery").and_then(Value::as_str) {
@@ -131,6 +174,16 @@ impl Link {
             Err(Error::Disconnected) => {}
             Err(error) => self.tell(Message::Notice(error.to_string())),
         }
+    }
+
+    /// Keeps the latest of each action: a draft saved at every key, or a model picked twice, goes once.
+    fn wait_for_worker(&mut self, action: &'static str, params: Value) {
+        self.waiting.retain(|(waiting, _)| *waiting != action);
+        self.waiting.push((action, params));
+        if !self.reviving {
+            self.revivals = 0;
+        }
+        self.ask_for_worker();
     }
 
     /// Only the worker's refusal, or no answer, keeps the session: a worker that is gone has nothing left to save.
@@ -145,6 +198,11 @@ impl Link {
         };
         self.tell(Message::Ended(problem));
     }
+}
+
+/// Nothing listens on the socket: no worker, rather than one slow to answer.
+fn no_worker(error: &Error) -> bool {
+    matches!(error, Error::Io(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused))
 }
 
 #[cfg(test)]
@@ -251,6 +309,48 @@ mod tests {
             .filter_map(|message| if let Message::Attached(_, result) = message { Some(result.is_ok()) } else { None }).take(2).collect();
         let _ = std::fs::remove_dir_all(socket.parent().unwrap());
         assert_eq!(attached, [false, true]);
+    }
+
+    #[test]
+    fn performs_a_command_given_with_no_worker_once_one_is_started_again() {
+        let missing = PathBuf::from(format!("/tmp/vcx-link-{}-revived/worker.sock", std::process::id()));
+        let (session, messages) = mpsc::channel();
+        let (link, _thread) = spawn(missing, AttachRequest { session_id: "S".into(), existing_only: true, ..Default::default() }, session);
+        link.send(Command::Connect).unwrap();
+        let asked = messages.iter().any(|message| matches!(message, Message::WorkerGone));
+
+        link.send(Command::Perform { action: "command", params: json!({"text": "/model claude"}) }).unwrap();
+        let socket = worker("revived", json!({"result": {}}));
+        link.send(Command::Revive { resume: None }).unwrap();
+
+        let query = std::iter::from_fn(|| messages.recv_timeout(WAIT).ok()).find_map(|message| if let Message::CommandQuery(query) = message { Some(query) } else { None });
+        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        assert!(asked);
+        assert_eq!(query.as_deref(), Some("/model "));
+    }
+
+    #[test]
+    fn stops_asking_for_a_worker_that_never_starts_until_the_user_acts() {
+        let missing = PathBuf::from(format!("/tmp/vcx-link-{}-never/worker.sock", std::process::id()));
+        let (session, messages) = mpsc::channel();
+        let (link, _thread) = spawn(missing, AttachRequest { session_id: "S".into(), ..Default::default() }, session);
+        link.send(Command::Connect).unwrap();
+        let mut asked = 0;
+        for message in messages.iter() {
+            match message {
+                Message::WorkerGone => {
+                    asked += 1;
+                    link.send(Command::Revive { resume: None }).unwrap();
+                }
+                Message::Attached(_, Err(problem)) if problem == NOT_STARTED => break,
+                _ => {}
+            }
+        }
+
+        link.send(Command::Perform { action: "command", params: json!({"text": "/model claude"}) }).unwrap();
+
+        let asked_again = std::iter::from_fn(|| messages.recv_timeout(WAIT).ok()).any(|message| matches!(message, Message::WorkerGone));
+        assert_eq!((asked, asked_again), (MAX_REVIVALS, true));
     }
 
     #[test]

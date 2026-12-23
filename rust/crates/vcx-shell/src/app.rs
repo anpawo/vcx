@@ -3,7 +3,7 @@
 use crate::check::{self, Check};
 use crate::input;
 use crate::pane::{self, Note, Pane, PaneEvent};
-use crate::session::Source;
+use crate::session::{Message, Source};
 use crate::snapshot;
 use std::convert::Infallible;
 use std::path::PathBuf;
@@ -161,6 +161,8 @@ impl App {
                 eprintln!("vcx-shell: {reason}");
                 return Some(if self.check.is_some() { EXIT_FAILED } else { 0 });
             }
+            // A shell starts no worker: it tries the socket it was given again.
+            Note::WorkerGone => self.pane.tell(Message::Revive { resume: None }),
             Note::Title(text) => self.window.set_title(&text),
             Note::Arrived { .. } | Note::Summary(_) | Note::Focus(..) | Note::Reopen { .. } | Note::Peer(_) | Note::ChooseDirectory | Note::DragWindow | Note::Settings | Note::Shortcut { .. } | Note::Quota | Note::Machine { .. } | Note::Local(_) | Note::LinkedAnswer { .. } | Note::LinkedChat { .. } | Note::LinkedSend { .. } | Note::Ended(_) => {}
         }

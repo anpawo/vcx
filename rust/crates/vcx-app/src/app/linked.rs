@@ -245,6 +245,12 @@ impl App {
             }
             PaneEvent::Session(Output::Ended(problem)) => self.linked_ended(key, problem),
             PaneEvent::Session(Output::Closed(_)) if self.successor.is_some() => self.moved_to_successor(key),
+            PaneEvent::Session(Output::WorkerGone) if !link.ending => {
+                let entry = link.entry.clone();
+                self.start_worker(&entry.socket, &entry.cwd, entry.state_directory.as_deref());
+                let resume = entry.record_id.map(|record| format!("native:{record}"));
+                self.linked[&key].handle.send(Message::Revive { resume });
+            }
             PaneEvent::Session(Output::LinkedChat(view)) => {
                 let Some(host) = link.entry.linked_to.as_deref() else { return };
                 if let Some(win) = self.windows.values().find(|win| win.session_id == host) {

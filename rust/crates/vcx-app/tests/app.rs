@@ -705,6 +705,29 @@ fn starts_a_new_worker_for_a_saved_window_whose_worker_ended_too() {
     assert!(new_workers.len() == 1 && !old_workers.contains(&new_workers[0]), "{old_workers:?} then {new_workers:?}");
 }
 
+#[test]
+fn gives_an_open_window_a_new_worker_when_its_worker_dies() {
+    let mut run = Run::new("revived");
+    let folder = run.folder("revived");
+    run.start(&["--cwd", folder.to_str().unwrap()]);
+    run.wait_for(|report| windows(report).len() == 1 && windows(report)[0]["threadId"].is_string());
+    let old = run.worker_pids();
+
+    for &pid in &old {
+        // SAFETY: the pid was named by a worker on this run's own socket.
+        unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+    }
+
+    let deadline = Instant::now() + WAIT;
+    while run.worker_pids().iter().all(|pid| old.contains(pid)) {
+        assert!(Instant::now() < deadline, "no new worker was started");
+        thread::sleep(POLL);
+    }
+    let sent = run.cli(&["--send", windows(&run.report().unwrap())[0]["sessionId"].as_str().unwrap(), "after the restart"]);
+    assert!(sent.status.success(), "{}", String::from_utf8_lossy(&sent.stderr));
+    run.wait_for(|report| windows(report).len() == 1 && drew_turns(&windows(report)[0], 1));
+}
+
 /// A window whose worker is gone: the new worker runs in the state folder the window list names, not in the app's own,
 /// so the conversation comes back, there again at the next launch.
 #[test]

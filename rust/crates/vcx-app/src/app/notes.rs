@@ -29,6 +29,7 @@ impl App {
             }
             Note::Closed(_) if self.taken_by_successor(key) => return,
             Note::Focus(id, _) if self.focus_elsewhere(&id) => return,
+            Note::WorkerGone => return self.revive_worker(key),
             _ => {}
         }
         let Some(win) = self.windows.get_mut(&key) else { return };
@@ -80,7 +81,7 @@ impl App {
                 let host = win.session_id.clone();
                 self.send_linked(&host, &session, text);
             }
-            Note::Settled(_) | Note::Sent | Note::Edited | Note::Reloading | Note::Local(_) | Note::Reopen { .. } | Note::Peer(_) | Note::Ended(_) => {}
+            Note::WorkerGone | Note::Settled(_) | Note::Sent | Note::Edited | Note::Reloading | Note::Local(_) | Note::Reopen { .. } | Note::Peer(_) | Note::Ended(_) => {}
         }
     }
 

@@ -220,6 +220,10 @@ impl App {
         self.forget(key);
     }
 
+    pub(super) fn being_handed(&self, key: u64) -> bool {
+        self.successor.as_ref().is_some_and(|successor| successor.handing == Some(key))
+    }
+
     /// The worker took the session of a window: true when it went to the successor, which this window waits on.
     pub(super) fn taken_by_successor(&mut self, key: u64) -> bool {
         let Some(successor) = self.successor.as_mut().filter(|successor| successor.handing == Some(key)) else { return false };

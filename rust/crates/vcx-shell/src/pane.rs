@@ -83,6 +83,8 @@ pub enum Note {
     LinkedChat { session: String, open: bool },
     LinkedSend { session: String, text: String },
     Closed(String),
+    /// The session has no worker: the app starts one, then tells the pane `Message::Revive`.
+    WorkerGone,
     /// The session `end` asked for ended: none; or why the worker kept it.
     Ended(Option<String>),
 }
@@ -244,6 +246,7 @@ impl Pane {
                 vec![Note::Summary(summary)]
             }
             Output::Closed(reason) => vec![Note::Closed(reason)],
+            Output::WorkerGone => vec![Note::WorkerGone],
             Output::Linked(_) | Output::LinkedChat(_) => Vec::new(),
             Output::Ended(problem) => vec![Note::Ended(problem)],
         }

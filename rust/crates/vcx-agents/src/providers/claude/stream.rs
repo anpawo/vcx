@@ -69,6 +69,20 @@ impl ClaudePaths {
     }
 }
 
+/// What is known of a prompt another client sent: the session's event stream (`remote`) and claude each tell of it,
+/// in either order.
+#[derive(Default)]
+struct RemotePrompt {
+    /// When the event stream showed it.
+    shown: Option<f64>,
+    /// Shown with all its files, so claude's copy adds nothing.
+    whole: bool,
+    /// Claude took it into a turn.
+    started: bool,
+    /// Claude gave its copy.
+    echoed: bool,
+}
+
 pub struct ClaudeStream {
     pub thread: String,
     pub model: String,
@@ -81,6 +95,10 @@ pub struct ClaudeStream {
     pub pending_users: Vec<String>,
     /// Prompts Claude holds in its queue (`command_lifecycle` "queued"), by the id Claude was sent, not yet taken into a turn.
     queued_users: HashSet<String>,
+    /// Prompts of another Remote Control client (his phone), by uuid.
+    remote: HashMap<String, RemotePrompt>,
+    /// The remote prompt whose start opened the running turn.
+    remote_turn: Option<String>,
     pub resent: HashMap<String, String>,
     pub steered: HashMap<String, Object>,
     /// Empty between turns, so a freeze leaves none behind.
@@ -123,6 +141,8 @@ impl ClaudeStream {
             sending_now: false,
             pending_users: Vec::new(),
             queued_users: HashSet::new(),
+            remote: HashMap::new(),
+            remote_turn: None,
             resent: HashMap::new(),
             steered: HashMap::new(),
             notes: Notes::default(),
@@ -217,6 +237,7 @@ impl ClaudeStream {
 
     /// The process was killed by a watch: what it held is gone.
     pub fn forget_process(&mut self) {
+        self.remote_turn = None;
         self.pending_users.clear();
         self.queued_users.clear();
         self.tools.clear();
@@ -301,6 +322,7 @@ impl ClaudeStream {
                     let id = self.resent.get(id).map_or(id, String::as_str);
                     out.push(self.event("vcx/userQueue", object(json!({"id": id, "queued": queued}))));
                 }
+                self.remote_moved(message, &mut out);
             }
             "control_request" => self.control_request(message, &mut out),
             "stream_event" => self.stream_event(message, &mut out),
@@ -546,9 +568,16 @@ impl ClaudeStream {
         // A prompt typed in another Remote Control client (the phone app): VCX did not send it, so it has no row yet.
         if text(&origin, "kind") == Some("human") {
             if let Some(id) = text(message, "uuid").filter(|id| !self.pending_users.iter().any(|pending| pending == id)) {
-                self.open_turn_if_idle(out);
-                let content = remote_content(message, &self.paths.attachments);
-                out.push(self.event("item/completed", object(json!({"item": {"id": id, "type": "userMessage", "content": content, "sentAt": now()}}))));
+                if self.remote_turn.is_none() {
+                    self.open_turn_if_idle(out);
+                }
+                let prompt = self.remote.entry(id.to_owned()).or_default();
+                (prompt.started, prompt.echoed) = (true, true);
+                if prompt.shown.is_none() || !prompt.whole {
+                    let sent_at = prompt.shown.unwrap_or_else(now);
+                    let content = remote_content(message, &self.paths.attachments);
+                    out.push(self.remote_item(id, content, sent_at, false));
+                }
                 return;
             }
         }
@@ -569,6 +598,61 @@ impl ClaudeStream {
             }
             self.tools.insert(id.to_owned(), tool.clone());
             out.push(self.event("item/completed", object(json!({"item": tool}))));
+        }
+    }
+
+    /// A prompt the session's event stream carries, shown before claude tells of it. `whole`: with all its files.
+    pub fn remote_prompt(&mut self, id: &str, content: Vec<Value>, whole: bool) -> Vec<Effect> {
+        let prompt = self.remote.entry(id.to_owned()).or_default();
+        if prompt.echoed || self.pending_users.iter().any(|pending| pending == id) {
+            return Vec::new();
+        }
+        let sent_at = *prompt.shown.get_or_insert_with(now);
+        prompt.whole = whole;
+        let started = prompt.started;
+        let mut out = Vec::new();
+        if started {
+            self.open_remote_turn(id, &mut out);
+        }
+        out.push(self.remote_item(id, content, sent_at, !started));
+        out
+    }
+
+    fn remote_item(&self, id: &str, content: Vec<Value>, sent_at: f64, queued: bool) -> Effect {
+        let mut item = json!({"id": id, "type": "userMessage", "content": content, "sentAt": sent_at});
+        if queued {
+            item["queued"] = true.into();
+        }
+        self.event("item/completed", object(json!({"item": item})))
+    }
+
+    /// A remote prompt's `command_lifecycle`: its start opens the turn, claude's copy of it comes only with the answer.
+    fn remote_moved(&mut self, message: &Object, out: &mut Vec<Effect>) {
+        let Some(id) = text(message, "command_uuid").filter(|id| !self.pending_users.iter().any(|pending| pending == id)) else { return };
+        match text(message, "state") {
+            Some("started") => {
+                let prompt = self.remote.entry(id.to_owned()).or_default();
+                prompt.started = true;
+                if prompt.shown.is_some() && !prompt.echoed {
+                    self.open_remote_turn(id, out);
+                }
+            }
+            // A command claude answers itself, or a prompt a hook dropped, can end with no result.
+            Some("completed" | "cancelled") if self.remote_turn.as_deref() == Some(id) => {
+                self.remote_turn = None;
+                if self.pending_users.is_empty() {
+                    out.push(Effect::TurnEnded);
+                    out.push(self.event("turn/completed", object(json!({"turn": {"id": self.turn, "status": if self.stopped { "interrupted" } else { "completed" }}}))));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn open_remote_turn(&mut self, id: &str, out: &mut Vec<Effect>) {
+        if self.remote_turn.is_none() && self.pending_users.is_empty() {
+            self.open_turn_if_idle(out);
+            self.remote_turn = Some(id.to_owned());
         }
     }
 
@@ -602,6 +686,7 @@ impl ClaudeStream {
     }
 
     fn result(&mut self, message: &Object, out: &mut Vec<Effect>) {
+        self.remote_turn = None;
         // `model` can be "Claude" or an alias; modelUsage is keyed by the model that served the turn.
         let served = self.served_model.clone().unwrap_or_else(|| self.model.clone());
         let usage_of = |key: &str| message.get("modelUsage").and_then(|m| m.get(key)).and_then(|m| m.get("contextWindow")).and_then(Value::as_i64);
@@ -768,12 +853,15 @@ pub(super) fn remote_content(message: &Object, attachments: &Path) -> Vec<Value>
             Some("image/webp") => "webp",
             _ => "png",
         };
-        let path = attachments.join(format!("{}.{extension}", uuid::Uuid::new_v4().to_string().to_uppercase()));
-        match save_private(&path, &data) {
-            Ok(()) => Some(json!({"type": "localImage", "path": path.to_string_lossy()})),
-            Err(error) => Some(json!({"type": "text", "text": format!("[image not saved: {error}]")})),
-        }
+        Some(save_image(&data, extension, attachments).unwrap_or_else(|error| json!({"type": "text", "text": format!("[image not saved: {error}]")})))
     }).collect()
+}
+
+/// An image a remote client sent, saved as a file the session can show.
+pub(super) fn save_image(data: &[u8], extension: &str, attachments: &Path) -> std::io::Result<Value> {
+    let path = attachments.join(format!("{}.{extension}", uuid::Uuid::new_v4().to_string().to_uppercase()));
+    save_private(&path, data)?;
+    Ok(json!({"type": "localImage", "path": path.to_string_lossy()}))
 }
 
 fn save_private(path: &Path, data: &[u8]) -> std::io::Result<()> {

@@ -1,6 +1,7 @@
 //! `claude -p` in stream-json, answering the requests a session sends `codex app-server`. `ClaudeStream`
 //! reads its lines; this owns the process, the control requests and the watches.
 
+mod api;
 pub mod catalog;
 mod background;
 mod history;
@@ -8,6 +9,7 @@ mod hooks;
 mod identity;
 mod image;
 mod models;
+mod remote;
 mod requests;
 pub mod stream;
 mod subscription;
@@ -187,6 +189,9 @@ impl ClaudeConnection {
         self.last_activity.set(Instant::now());
         tokio::task::spawn_local(Rc::clone(self).read(lines, generation));
         tokio::task::spawn_local(Rc::clone(self).sleep_when_idle(generation));
+        if self.options.command.is_none() {
+            tokio::task::spawn_local(remote::follow(Rc::clone(self), generation));
+        }
         generation
     }
 

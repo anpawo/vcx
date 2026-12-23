@@ -265,3 +265,67 @@ fn keeps_a_user_only_skill_that_reload_skills_leaves_out() {
     let listed: Vec<(&str, &str)> = commands.iter().map(|c| (c["name"].as_str().unwrap(), c["description"].as_str().unwrap())).collect();
     assert_eq!(listed, [("sm", "Shorten (user)"), ("help", "Help"), ("ck", "Commit (user)"), ("new", "New (user)")]);
 }
+
+fn phone_stream(messages: &[serde_json::Value], stream: &mut ClaudeStream) -> Vec<Effect> {
+    messages.iter().flat_map(|message| stream.receive(message.as_object().unwrap())).collect()
+}
+
+fn lifecycle(state: &str) -> serde_json::Value {
+    json!({"type": "command_lifecycle", "command_uuid": "P", "state": state})
+}
+
+fn echo() -> serde_json::Value {
+    json!({"type": "user", "uuid": "P", "isReplay": true, "origin": {"kind": "human"}, "message": {"role": "user", "content": "hello"}})
+}
+
+fn methods(effects: &[Effect]) -> Vec<String> {
+    effects.iter().filter_map(|effect| match effect {
+        Effect::Event(event) => event["method"].as_str().filter(|method| *method != "vcx/userQueue").map(str::to_owned),
+        _ => None,
+    }).collect()
+}
+
+#[test]
+fn shows_a_phone_prompt_before_claude_gives_its_copy_and_only_once() {
+    let mut stream = ClaudeStream::new(PROJECT, "ask", claude_paths());
+
+    let shown = stream.remote_prompt("P", vec![json!({"type": "text", "text": "hello"})], true);
+    let started = phone_stream(&[lifecycle("queued"), lifecycle("started")], &mut stream);
+    let echoed = phone_stream(&[echo()], &mut stream);
+    let ended = phone_stream(&[json!({"type": "result", "subtype": "success", "user_message_uuids": ["P"], "queued_turn_count": 0}), lifecycle("completed")], &mut stream);
+
+    assert!(matches!(&shown[..], [Effect::Event(event)] if event["params"]["item"]["queued"] == true && event["params"]["item"]["id"] == "P"));
+    assert_eq!((methods(&started), methods(&echoed)), (vec!["turn/started".to_owned()], vec![]));
+    assert_eq!(methods(&ended), ["turn/completed"]);
+}
+
+#[test]
+fn leaves_a_phone_prompt_claude_already_gave_as_it_is() {
+    let mut stream = ClaudeStream::new(PROJECT, "ask", claude_paths());
+
+    let echoed = phone_stream(&[lifecycle("started"), echo()], &mut stream);
+    let late = stream.remote_prompt("P", vec![json!({"type": "text", "text": "hello"})], true);
+
+    assert_eq!(methods(&echoed), ["turn/started", "item/completed"]);
+    assert!(late.is_empty());
+}
+
+#[test]
+fn takes_claudes_copy_of_a_phone_prompt_whose_file_is_missing() {
+    let mut stream = ClaudeStream::new(PROJECT, "ask", claude_paths());
+    stream.remote_prompt("P", vec![json!({"type": "text", "text": "[a.jpg]"})], false);
+
+    let effects = phone_stream(&[lifecycle("started"), echo()], &mut stream);
+
+    assert_eq!(methods(&effects), ["turn/started", "item/completed"]);
+}
+
+#[test]
+fn ends_the_turn_of_a_phone_command_that_has_no_result() {
+    let mut stream = ClaudeStream::new(PROJECT, "ask", claude_paths());
+    stream.remote_prompt("P", vec![json!({"type": "text", "text": "/x"})], true);
+
+    let effects = phone_stream(&[lifecycle("started"), lifecycle("completed")], &mut stream);
+
+    assert_eq!(methods(&effects), ["turn/started", "turn/completed"]);
+}

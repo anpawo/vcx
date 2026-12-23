@@ -402,6 +402,18 @@ fn a_queued_prompt_is_flagged_until_the_agent_reads_it() {
 }
 
 #[test]
+fn phone_prompts_wait_in_the_order_they_came() {
+    let mut session = opened();
+    let phone = |id: &str| event(json!({"method": "item/completed", "params": {"item": {"id": id, "type": "userMessage", "content": [{"type": "text", "text": id}], "queued": true}}}));
+
+    session.event(&phone("one"));
+    session.event(&phone("two"));
+
+    let shown: Vec<_> = session.rows.iter().filter(|row| row.kind == "user").map(|row| row.items[0].as_str()).collect();
+    assert_eq!(shown, ["one", "two"]);
+}
+
+#[test]
 fn a_providers_model_list_is_offered_to_every_session_before_it_switches() {
     let state = scratch();
     let mut codex = Session::new("/tmp", &state.to_string_lossy());

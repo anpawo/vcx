@@ -159,7 +159,9 @@ impl Session {
         let title = item::title(&data);
         let failed = item::failed(&data);
         self.set_item(&id, data.clone());
-        let unread = self.rows.iter().rposition(|row| !(row.kind == "user" && self.queued(row))).map_or(0, |index| index + 1);
+        // A prompt of his phone comes queued: it goes after those already waiting.
+        let waits = data.get("queued") == Some(&Value::Bool(true));
+        let unread = self.rows.iter().rposition(|row| waits || !(row.kind == "user" && self.queued(row))).map_or(0, |index| index + 1);
         if unread < self.rows.len() {
             self.group = (unread > 0 && self.rows[unread - 1].kind == "activity").then(|| self.rows[unread - 1].id.clone());
         }

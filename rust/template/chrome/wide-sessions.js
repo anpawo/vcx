@@ -9,6 +9,8 @@ import { REDUCED_MOTION_MS, shown } from './state.js';
 const GROW_MS = 280;
 // Closing, it lets the columns' rows fade before it shuts over them.
 const CLOSE_AFTER_MS = 80;
+// Its fill and shadow come and go softly; closing, once it is back at its place.
+const TINT_MS = 260;
 const EASING = 'cubic-bezier(.16, 1, .3, 1)';
 const COLUMN_PX = 220;
 const COLUMN_GAP_PX = 14;
@@ -17,7 +19,7 @@ const FRAME_PX = 22;
 // How much taller the columns get at each try when the window has no room for all of them side by side.
 const TALLER_BY_PX = 40;
 // `kept`: the cards in sight when it opened, top to bottom, and how much of each was.
-const wide = { open: false, scroll: 0, motion: null, kept: [] };
+const wide = { open: false, scroll: 0, motion: null, tint: null, kept: [] };
 
 export const sessionsWide = () => wide.open;
 
@@ -172,9 +174,20 @@ function play(from, to, delay, done) {
   motion.finished.then(() => done?.(), () => {});
 }
 
+function look() {
+  const { backgroundColor, boxShadow } = getComputedStyle($('session'));
+  return { backgroundColor, boxShadow };
+}
+
+// From the fill and shadow it had, `before`, to those it has now.
+function tint(before) {
+  wide.tint?.cancel();
+  wide.tint = document.hidden ? null : $('session').animate([before, look()], { duration: TINT_MS, easing: 'ease-in-out' });
+}
+
 export function showSessions(open, redraw) {
   if (open === wide.open) return;
-  const panel = $('session'), tasks = $('tasks'), from = sizeOf(panel), rows = readRows();
+  const panel = $('session'), tasks = $('tasks'), from = sizeOf(panel), rows = readRows(), before = look();
   wide.motion?.cancel();
   delete panel.dataset.closing;
   if (open) {
@@ -189,6 +202,7 @@ export function showSessions(open, redraw) {
     fitWide();
     tasks.scrollTop = 0;
     fadeRows(rows);
+    tint(before);
     play(from, sizeOf(panel), 0);
     return;
   }
@@ -204,8 +218,11 @@ export function showSessions(open, redraw) {
   // The rows keep their final width while the block shuts over them.
   bar.style.width = `${bar.offsetWidth}px`;
   fadeRows(rows);
+  tint(before);
   play(from, to, CLOSE_AFTER_MS, () => {
+    const filled = look();
     delete panel.dataset.closing;
+    tint(filled);
     bar.style.removeProperty('width');
     panel.style.removeProperty('width');
     panel.style.removeProperty('height');

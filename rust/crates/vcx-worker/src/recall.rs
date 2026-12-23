@@ -60,8 +60,8 @@ pub fn note(handed: &str) -> String {
 }
 
 /// Goes after his words, as every note: what reads a prompt stops at the first marker.
-pub fn project_note(project: &str) -> String {
-    format!("{MARKER} This chat's project folder is {project}: cd there before working on it.")
+pub fn unfiled_note() -> String {
+    format!("{MARKER} This chat is in no project folder yet. If the request belongs to one of his projects under ~/self (`ls ~/self` when unsure), run `cd <its folder>` alone in its own shell call before anything else: VCX files the chat there. A request about no project stays here.")
 }
 
 pub fn lines(text: &str) -> Vec<String> {

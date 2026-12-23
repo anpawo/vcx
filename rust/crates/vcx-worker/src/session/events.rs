@@ -164,11 +164,7 @@ impl Session {
         self.retry_attempt = None;
         self.resume_when_back = false;
         effects.extend(self.turn_completed(status, error, restarting));
-        let moved = self.turn_moved();
-        effects.extend(self.edited_elsewhere().or(moved));
-        if *status == TurnStatus::Completed && error.is_none() && std::mem::take(&mut self.answer_route) && self.cwd == "/" {
-            effects.push(Effect::RouteByAnswer);
-        }
+        effects.extend(self.edited_elsewhere());
         if *status == TurnStatus::Completed && error.is_none() && let Some(prompt) = self.done_check() {
             effects.push(Effect::CheckDone(prompt));
         }

@@ -55,7 +55,6 @@ impl Session {
     pub(super) fn confirm_delivery(&mut self, id: &str) {
         let Some(delivery) = self.deliveries.remove(id) else { return };
         self.injected_context.clear();
-        self.project_note = None;
         let Delivery::Unconfirmed { notice, revision, prefix } = delivery else { return };
         self.remove_row(&notice);
         if prefix > 0 && self.draft_revision == revision {

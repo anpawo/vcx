@@ -2910,8 +2910,6 @@ version = "0.1.0"
 dependencies = [
  "jiff",
  "libc",
- "objc2",
- "objc2-foundation",
  "rusqlite",
  "serde",
  "serde_json",

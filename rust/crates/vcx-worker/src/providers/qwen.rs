@@ -4,7 +4,7 @@ use super::{Behaviour, Boxed, Configure, ListSkills, Sources, Update};
 use super::claude::mapped::fleet_section;
 use crate::backend::SessionBackend;
 use crate::capabilities::Capabilities;
-use crate::instructions::{AGENT_INSTRUCTIONS, PROJECT_ADVICE, SESSION_TASKS, joined};
+use crate::instructions::{AGENT_INSTRUCTIONS, SESSION_TASKS, joined};
 use crate::provider::{Start, Started, environment};
 use serde_json::Value;
 use std::path::Path;
@@ -143,7 +143,7 @@ impl Behaviour for Own {
     /// It reads no CLAUDE.md, and the guidance on them is too much for a 35B local model: his Fleet rule and the
     /// project advice.
     fn developer_instructions(&self, _account: &Account, _cwd: &str, home: &Path) -> String {
-        joined(&[&fleet_section(&home.join(".claude")), PROJECT_ADVICE, AGENT_INSTRUCTIONS, SESSION_TASKS])
+        joined(&[&fleet_section(&home.join(".claude")), AGENT_INSTRUCTIONS, SESSION_TASKS])
     }
 
     fn refresh<'a>(&self, _sources: Sources<'a>) -> Boxed<'a, Option<Update>> {

@@ -92,7 +92,6 @@ impl SessionBackend {
                 Effect::RefreshRepository => self.detach(Rc::clone(self).refresh_repository()),
                 Effect::ContinueWith(prompt) => self.detach(Rc::clone(self).continue_with(prompt)),
                 Effect::CheckDone(prompt) => self.detach(Rc::clone(self).check_done(prompt)),
-                Effect::RouteByAnswer => self.route_by_answer(),
             }
         }
         let idle = !self.session.borrow().busy && !self.transferring.get();

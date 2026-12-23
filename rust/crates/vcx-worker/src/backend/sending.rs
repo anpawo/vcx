@@ -52,7 +52,6 @@ impl SessionBackend {
             self.schedule();
             return Ok(Object::new());
         }
-        let routing = self.routing(text, images, retry);
         let linked = if retry { None } else { self.session.borrow().linked_replies_note() };
         let outgoing = self.session.borrow_mut().begin_send(text, images, draft, generation, retry);
         // The page holds the sent text over the composer until this row comes: it goes out at once, and is saved with the
@@ -75,13 +74,6 @@ impl SessionBackend {
                 input.push(piece);
             }
             self.session.borrow_mut().show_typed(&outgoing.id, &skill.shown);
-        }
-        if let Some(routes) = routing {
-            if let Err(error) = self.route(&mut outgoing, &routes, text, images).await {
-                self.session.borrow_mut().send_failed(&outgoing, &error);
-                self.schedule();
-                return Ok(Object::new());
-            }
         }
         let note = self.recall(text, retry).await;
         let recalled = note.as_deref().map(recall::lines).unwrap_or_default();

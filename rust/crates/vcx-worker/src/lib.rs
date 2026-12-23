@@ -19,7 +19,6 @@ pub mod fallback;
 pub mod fit;
 pub mod fleet;
 pub mod instructions;
-pub mod picture;
 pub mod project;
 pub mod provider;
 pub mod providers;

@@ -1,7 +1,7 @@
 //! What the user sends: prompts, stops and answers to the agent's questions.
 
 use super::{Interrupt, Object, Outgoing, Permission, SendNow, Session, approval_policy, delivery, new_id};
-use crate::{draft, question, recall, rephrase};
+use crate::{draft, project, question, recall, rephrase};
 use serde_json::{Value, json};
 
 impl Session {
@@ -83,8 +83,8 @@ impl Session {
         if !self.injected_context.is_empty() {
             content.insert(0, json!({"type": "text", "text": self.injected_context}));
         }
-        if let Some(project) = &self.project_note {
-            content.push(json!({"type": "text", "text": recall::project_note(project)}));
+        if !was_busy && project::unfiled(&self.cwd, &vcx_config::homes::home_directory()) {
+            content.push(json!({"type": "text", "text": recall::unfiled_note()}));
         }
         let mut params = json!({"threadId": self.thread_id.clone().unwrap_or_default(), "input": content, "clientUserMessageId": id});
         if was_busy {

@@ -76,8 +76,6 @@ pub enum Effect {
     ContinueWith(String),
     /// The answer said Done while Session tasks were open: a turn with this check follows, once per prompt.
     CheckDone(String),
-    /// The first prompt named no project and its answer ended at `/`: the answer's words are the last try.
-    RouteByAnswer,
 }
 
 /// How the prompt waiting for the running turn goes now (Shift+Return).
@@ -214,10 +212,6 @@ pub struct Session {
     pub client_version: Option<String>,
     /// The files the running turn edited.
     turn_edits: Vec<String>,
-    /// The first prompt named no project: the words of its answer are tried once its turn completes.
-    pub answer_route: bool,
-    /// The project found once the agent had started elsewhere: the next prompt tells it to cd there.
-    project_note: Option<String>,
     /// Prompts, agent events and notices go to the trace in `state_directory`: a worker's sessions, never a test's model.
     pub tracing: bool,
     /// VCX closes it: the TERM its agent then gets is that close, not another end.

@@ -1110,6 +1110,22 @@ fn keeps_the_rows_in_sight_in_the_first_column_and_fades_the_others(page: &Page)
     left_over.map(drop)
 }
 
+fn keeps_the_last_card_in_place_when_a_projects_name_is_at_the_lists_top_edge(page: &Page) -> Result<(), String> {
+    const IN_SIGHT: &str = "(list => [...document.querySelectorAll('#tasks :is(.bar-column:first-child, .bar > .bar-group) .card')].map(card => [card.dataset.id, card.getBoundingClientRect()]).filter(([, box]) => box.top >= list.top && box.bottom <= list.bottom).map(([id, box]) => [id, Math.round(box.top)]))(document.getElementById('tasks').getBoundingClientRect())";
+    page.show(&demo()?)?;
+    page.deliver(json!({"type": "tasks", "entries": (["a", "b", "c", "d", "d", "e", "e"].iter().enumerate().map(|(at, group)|
+        json!({"id": format!("W{at}"), "group": format!("/Users/demo/self/{group}"), "task": format!("Task {at}"), "state": "ready", "current": false})).collect::<Vec<_>>())}))?;
+    page.eval("(tasks => { tasks.scrollTop = Math.floor(tasks.querySelectorAll('.bar-head')[1].getBoundingClientRect().top - tasks.getBoundingClientRect().top); })(document.getElementById('tasks'))")?;
+    let before = page.eval(IN_SIGHT)?;
+
+    page.eval(TOGGLE)?;
+    let open = page.eval(IN_SIGHT)?;
+    page.eval(TOGGLE)?;
+
+    check(before.as_array().and_then(|all| all.last()).is_some_and(|last| last[0] == "W4"), format!("the list is not full to its last card: {before}"))?;
+    same(&open, before, "the first column's cards and where they stand")
+}
+
 fn draws_a_sessions_loading_bar_along_its_cards_lower_border(page: &Page) -> Result<(), String> {
     const BARS: &str = "[...document.querySelectorAll('#tasks .card')].map(card => { const bar = getComputedStyle(card, '::before');
         return bar.content === 'none' ? null : [bar.backgroundSize, bar.backgroundPosition]; })";
@@ -1183,7 +1199,7 @@ fn keeps_its_own_card_marked_when_a_click_brings_another_window_up(page: &Page) 
     same(&page.eval("[...document.querySelectorAll('#tasks .card[aria-current]')].map(card => card.dataset.id)")?, json!(["W1"]), "the marked card")
 }
 
-fn marks_the_cards_whose_session_asks_and_shrinks_the_done_ones(page: &Page) -> Result<(), String> {
+fn marks_the_cards_whose_session_asks_and_keeps_them_all_the_same_height(page: &Page) -> Result<(), String> {
     const CARDS: &str = "[...document.querySelectorAll('#tasks .card')].map(card => [card.dataset.look, card.querySelector('.age')?.textContent ?? null, card.ariaLabel])";
     const HEIGHTS: &str = "[...document.querySelectorAll('#tasks .card')].map(card => card.offsetHeight)";
     page.show(&demo()?)?;
@@ -1201,7 +1217,7 @@ fn marks_the_cards_whose_session_asks_and_shrinks_the_done_ones(page: &Page) -> 
     same(&cards, json!([["asks", "1 h", "Asks, waiting for you"], ["plain", null, "Works, working"],
         ["done", "1 h", "Over, ready"], ["plain", null, "New, new"]]), "the cards")?;
     let tall: Vec<i64> = heights.as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
-    check(tall.len() == 4 && tall[0] == tall[1] && tall[1] == tall[3] && tall[3] > tall[2], format!("the cards are {tall:?} tall"))
+    check(tall.len() == 4 && tall.iter().all(|each| *each == tall[0]), format!("the cards are {tall:?} tall"))
 }
 
 // Fleet's sub-cards: a project's own windows first, then each sub-project's under its name, all inside the project.
@@ -2107,7 +2123,7 @@ fn an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waitin
     ]), "the waiting answer keeps its ending alone and the Done said with a task open gives way to the task's question")
 }
 
-const TESTS: [(&str, Test); 113] = [
+const TESTS: [(&str, Test); 114] = [
     ("a removed task leaves the panel and a later update brings it back", a_removed_task_leaves_the_panel_and_a_later_update_brings_it_back),
     ("an open task's question follows an answer that asks nothing and never a waiting band", an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waiting_band),
     ("shows research steps and updates them in the right sidebar", shows_research_steps_and_updates_them_in_the_right_sidebar),
@@ -2174,13 +2190,14 @@ const TESTS: [(&str, Test); 113] = [
     ("draws how full the memory and the disk are under the models", draws_how_full_the_memory_and_the_disk_are_under_the_models),
     ("opens the sessions on two taps of ⌘ and never on two quick menu shortcuts", opens_the_sessions_on_two_taps_of_command_and_never_on_two_quick_menu_shortcuts),
     ("packs the projects in the fewest columns and only grows sideways", packs_the_projects_in_the_fewest_columns_and_only_grows_sideways),
+    ("keeps the last card in place when a project's name is at the list's top edge", keeps_the_last_card_in_place_when_a_projects_name_is_at_the_lists_top_edge),
     ("keeps the rows in sight in the first column and fades the others", keeps_the_rows_in_sight_in_the_first_column_and_fades_the_others),
     ("spreads the sessions of every desktop in columns until one is chosen", spreads_the_sessions_of_every_desktop_in_columns_until_one_is_chosen),
     ("draws a session's loading bar along its card's lower border", draws_a_sessions_loading_bar_along_its_cards_lower_border),
     ("lists every window's task by project and brings one up", lists_every_windows_task_by_project_and_brings_one_up),
     ("lets the click that brings the window forward act on the side panel only", lets_the_click_that_brings_the_window_forward_act_on_the_side_panel_only),
     ("keeps its own card marked when a click brings another window up", keeps_its_own_card_marked_when_a_click_brings_another_window_up),
-    ("marks the cards whose session asks and shrinks the done ones", marks_the_cards_whose_session_asks_and_shrinks_the_done_ones),
+    ("marks the cards whose session asks and keeps them all the same height", marks_the_cards_whose_session_asks_and_keeps_them_all_the_same_height),
     ("names each sub-project between the cards of its project", names_each_sub_project_between_the_cards_of_its_project),
     ("never says there is no session", never_says_there_is_no_session),
     ("scrolls the task bar under the wheel from the page", scrolls_the_task_bar_under_the_wheel_from_the_page),

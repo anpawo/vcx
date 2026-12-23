@@ -23,6 +23,8 @@ const TALLER_BY_PX = 40;
 const wide = { open: false, scroll: 0, motion: null, tint: null, kept: [], top: 0 };
 // A box WebKit lays out on a fraction of a pixel is still whole.
 const WHOLE = .98;
+// The rows' heights add up to at most this much more than they take.
+const ROUNDING_PX = 2;
 
 export const sessionsWide = () => wide.open;
 
@@ -38,6 +40,9 @@ function columnRoom(bar) {
   const under = parseFloat(getComputedStyle(tasks).paddingBottom) || 0;
   return tasks.getBoundingClientRect().bottom - under - (bar.getBoundingClientRect().top + tasks.scrollTop);
 }
+
+// What the first column holds from its first row, which may stand higher than a column starts: the list was scrolled.
+const keptRoom = () => $('tasks').clientHeight - wide.top + ROUNDING_PX;
 
 // A project taller than a column goes on in the next one, under its name again.
 function cut({ name, cards }, room, tallOf) {
@@ -115,7 +120,7 @@ function keep(rows) {
 
 // What stays in the first column: the cards that were whole in sight, with only the names that were. In a window made
 // shorter since, the last ones leave until the rest fits.
-function keptPieces(projects, room, gap, tallOf) {
+function keptPieces(projects, room, gap, tallOf, leadOf) {
   const pieces = () => projects.flatMap(project => {
     const kept = wide.kept.filter(({ id }) => project.cards.some(card => card.node.dataset.id === id));
     const cards = project.cards.filter(card => kept.some(({ id }) => id === card.node.dataset.id));
@@ -126,12 +131,14 @@ function keptPieces(projects, room, gap, tallOf) {
   });
   const tall = all => all.reduce((sum, piece) => sum + gap + tallOf(piece), -gap);
   let kept = pieces();
-  while (wide.kept.length > 1 && tall(kept) > room) {
+  while (kept.length && wide.kept.length > 1 && tall(kept) - leadOf(kept[0]) > room) {
     wide.kept.pop();
     kept = pieces();
   }
   return kept;
 }
+
+const firstRow = column => column.querySelector('.bar-head, .bar-sub, .card');
 
 // The first column's width: the narrow list's, so its cards keep theirs.
 const firstWidth = () => $('side-left').clientWidth - FRAME_PX;
@@ -155,9 +162,14 @@ export function drawColumns(bar, projects) {
     }
     return known.get(key);
   };
+  // The blank a piece has above its first row.
+  const leadOf = piece => {
+    measured.replaceChildren(groupNode(piece));
+    return firstRow(measured).getBoundingClientRect().top - measured.getBoundingClientRect().top;
+  };
   const across = innerWidth - 2 * $('side-left').offsetLeft - FRAME_PX;
   let room = Math.max(TALLER_BY_PX, columnRoom(bar));
-  const first = keptPieces(projects, room, listGap, tallOf);
+  const first = keptPieces(projects, keptRoom(), listGap, tallOf, leadOf);
   const columnsIn = width => Math.max(0, Math.floor((width + COLUMN_GAP_PX) / (COLUMN_PX + COLUMN_GAP_PX)));
   const most = first.length ? 1 + columnsIn(across - firstWidth() - COLUMN_GAP_PX) : columnsIn(across);
   const stays = new Set(first.flatMap(piece => piece.cards));
@@ -187,7 +199,7 @@ export function drawColumns(bar, projects) {
   column.classList.add('in-sight');
   column.style.width = `${firstWidth()}px`;
   // Every row on the pixel it was on.
-  const top = column.querySelector('.bar-head, .bar-sub, .card').getBoundingClientRect().top + tasks.scrollTop - tasks.getBoundingClientRect().top;
+  const top = firstRow(column).getBoundingClientRect().top + tasks.scrollTop - tasks.getBoundingClientRect().top;
   column.style.marginTop = `${wide.top - top}px`;
 }
 

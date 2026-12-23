@@ -1,7 +1,7 @@
 // The task bar: every session, by project.
 
 import { $ } from '../dom.js';
-import { TASK_STATES, cardLook, paintCard, taskCard } from './session-card.js';
+import { TASK_STATES, paintCard, taskCard } from './session-card.js';
 import { groupNode } from './session-group.js';
 import { shown, state } from './state.js';
 import { drawColumns, fitWide, sessionsWide } from './wide-sessions.js';
@@ -31,9 +31,8 @@ export function drawTasks() {
   const tasks = $('tasks'), bar = tasks.querySelector('.bar');
   // The same cards in the same places (a state, a name or the current window changed): they are repainted where
   // they stand, so the bar keeps its nodes, its scroll and its scroll bar instead of being rebuilt under the pointer.
-  // The wide block's columns are packed by the cards' heights, so there a new look packs them again.
   const grouped = groups(entries);
-  const places = JSON.stringify(grouped.flatMap(part => part.entries.map(entry => [entry.id, entry.group, entry.sub || '', sessionsWide() && cardLook(entry)])));
+  const places = JSON.stringify(grouped.flatMap(part => part.entries.map(entry => [entry.id, entry.group, entry.sub || ''])));
   if (places === shown.taskPlaces) {
     for (const entry of entries) paintCard(bar.querySelector(`.card[data-id="${CSS.escape(entry.id)}"]:not([data-ghost])`), entry);
     return;

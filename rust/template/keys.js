@@ -79,6 +79,9 @@
     } else tapped = null;
   }
 
+  // The taps so far lead to nothing: the press closed something already.
+  const endTaps = () => { pressed = tapped = null; };
+
   const doubleTap = event => (doubled?.event === event ? doubled.keys : null);
 
   // The digit an event picks an option with, or 0. Shift is not looked at: some keyboards need it for a digit.
@@ -137,7 +140,7 @@
   }
 
   for (const type of ['keydown', 'keyup', 'mousedown', 'wheel']) addEventListener(type, tap, { capture: true, passive: true });
-  addEventListener('blur', () => { pressed = tapped = null; });
+  addEventListener('blur', endTaps);
 
   // While the Settings sheet records a shortcut, every key and press is its own: no other script sees them.
   for (const type of ['keydown', 'keyup', 'mousedown', 'click', 'contextmenu']) {
@@ -149,7 +152,7 @@
   }
 
   window.vcxKeys = {
-    is, digit, isModifier, combo, caps, refusal, recorded, change, take,
+    is, digit, isModifier, endTaps, combo, caps, refusal, recorded, change, take,
     record: handler => { recorder = handler; },
     get groups() { return GROUPS.map(([title, group]) => [title, group.map(row => ({ id: row.id, kind: row.kind || 'key', keys: keysOf(row.id), name: nameOf(row.id) }))]); },
   };

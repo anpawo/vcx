@@ -279,17 +279,23 @@ export function showSessions(open, redraw) {
 }
 
 export function wideSessions(redraw) {
+  // A modifier just closed it and is still held: the shortcut it may begin must not open it again.
+  let closedByHeld = false;
   const press = event => {
+    if (event.type === 'keyup') closedByHeld = false;
     const toggles = window.vcxKeys.is(event, 'sessions');
     if (!toggles && !(wide.open && window.vcxKeys.is(event, 'close'))) {
-      // Any other key closes it and still acts, so he can type on. A modifier alone does not: it may be the first of two taps.
-      if (event.type === 'keydown' && !window.vcxKeys.isModifier(event)) showSessions(false, redraw);
+      // Any other key closes it, ⌘ and the like too, and still acts, so he can type on.
+      if (event.type !== 'keydown' || !wide.open) return;
+      closedByHeld = window.vcxKeys.isModifier(event);
+      window.vcxKeys.endTaps();
+      showSessions(false, redraw);
       return;
     }
     event.preventDefault();
     // Escape here closes the block alone: it must not stop the turn too.
     event.stopImmediatePropagation();
-    if (!event.repeat) showSessions(toggles && !wide.open, redraw);
+    if (!event.repeat && !closedByHeld) showSessions(toggles && !wide.open, redraw);
   };
   for (const type of ['keydown', 'keyup']) addEventListener(type, press, true);
   $('session').addEventListener('mouseleave', () => showSessions(false, redraw));

@@ -1043,17 +1043,24 @@ fn opens_the_sessions_on_two_taps_of_command_and_never_on_two_quick_menu_shortcu
 
 fn closes_the_sessions_on_any_key_and_when_the_pointer_leaves_them(page: &Page) -> Result<(), String> {
     const OPEN: &str = "document.getElementById('session').hasAttribute('data-wide')";
-    let open_after = |script: &str| page.eval(TOGGLE).and_then(|_| page.eval(script)).and_then(|_| page.eval(OPEN));
+    let open_after = |script: &str| {
+        page.eval(TOGGLE)?;
+        same(&page.eval(OPEN)?, json!(true), "the block two taps open")?;
+        page.eval(script).and_then(|_| page.eval(OPEN))
+    };
     page.show(&demo()?)?;
 
-    let modifier = open_after("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true, bubbles: true }))")?;
-    page.eval(TOGGLE)?;
+    let shift = open_after("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true, bubbles: true }))")?;
+    let command = open_after("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Meta', metaKey: true, bubbles: true }))")?;
+    // The rest of a double tap begun by that press.
+    let rest = page.eval("[['keyup', false], ['keydown', true], ['keyup', false]].forEach(([type, metaKey]) => document.body.dispatchEvent(new KeyboardEvent(type, { key: 'Meta', metaKey, bubbles: true })))").and_then(|_| page.eval(OPEN))?;
+    page.eval("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true }))")?;
     let letter = open_after("window.typed = document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true }))")?;
     let typed = page.eval("window.typed")?;
     let left = open_after("document.getElementById('session').dispatchEvent(new MouseEvent('mouseleave'))")?;
     let left_closed = page.eval("document.getElementById('session').dispatchEvent(new MouseEvent('mouseleave'))").and_then(|_| page.eval(OPEN))?;
 
-    same(&json!([modifier, letter, left, left_closed]), json!([true, false, false, false]), "whether the block is open after a modifier, a letter, and the pointer leaving it open then closed")?;
+    same(&json!([shift, command, rest, letter, left, left_closed]), json!([false, false, false, false, false, false]), "whether the block is open after shift, command, the double tap it began, a letter, and the pointer leaving it open then closed")?;
     same(&typed, json!(true), "the letter still reaches what has the focus")
 }
 

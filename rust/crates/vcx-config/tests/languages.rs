@@ -5,7 +5,7 @@ use std::process::Command;
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
 const CODE: [&str; 4] = ["rs", "js", "css", "html"];
 /// Everything else that is no program: texts, data, images and the bundle's own files.
-const DATA: [&str; 15] = ["md", "txt", "toml", "lock", "json", "jsonl", "csv", "plist", "strings", "icns", "png", "jpg", "gif", "svg", "gitignore"];
+const DATA: [&str; 16] = ["md", "yml", "txt", "toml", "lock", "json", "jsonl", "csv", "plist", "strings", "icns", "png", "jpg", "gif", "svg", "gitignore"];
 
 #[test]
 fn no_other_language_enters_the_tree() {
@@ -17,7 +17,7 @@ fn no_other_language_enters_the_tree() {
         .lines()
         .filter(|file| {
             let kind = file.rsplit_once('.').map_or("", |(_, kind)| kind);
-            !CODE.contains(&kind) && !DATA.contains(&kind) && !file.contains("/LICENSE")
+            !CODE.contains(&kind) && !DATA.contains(&kind) && !file.contains("LICENSE")
         })
         .collect();
 

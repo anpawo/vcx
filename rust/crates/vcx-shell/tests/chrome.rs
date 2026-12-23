@@ -1000,9 +1000,11 @@ fn draws_how_full_the_memory_and_the_disk_are_under_the_models(page: &Page) -> R
     same(&page.eval("[...document.querySelectorAll('#side-left > aside')].map(panel => panel.id)")?, json!(["session", "models", "machine"]), "the left column")
 }
 
+/// ⌘ tapped twice.
+const TOGGLE: &str = "['keydown', 'keyup', 'keydown', 'keyup'].forEach(type => document.body.dispatchEvent(new KeyboardEvent(type, { key: 'Meta', code: 'MetaLeft', metaKey: type === 'keydown', bubbles: true, cancelable: true })))";
+
 fn spreads_the_sessions_of_every_desktop_in_columns_until_one_is_chosen(page: &Page) -> Result<(), String> {
     const CARDS: &str = "[...document.querySelectorAll('#tasks .card:not([data-ghost])')].map(card => card.dataset.id)";
-    const TOGGLE: &str = "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '¬', code: 'KeyL', altKey: true, metaKey: true, bubbles: true, cancelable: true }))";
     page.show(&demo()?)?;
     page.deliver(json!({"type": "tasks", "entries": [
         {"id": "W1", "group": "/Users/demo/self/my-apps", "task": "Here", "state": "ready", "current": true},
@@ -1022,8 +1024,24 @@ fn spreads_the_sessions_of_every_desktop_in_columns_until_one_is_chosen(page: &P
     same(&page.eval(CARDS)?, json!(["W1"]), "the cards once a session is chosen")
 }
 
+fn opens_the_sessions_on_two_taps_of_command_and_never_on_two_quick_menu_shortcuts(page: &Page) -> Result<(), String> {
+    let wide_after = |keys: &str| {
+        page.eval(&format!("{keys}.forEach(([type, key]) => document.body.dispatchEvent(new KeyboardEvent(type, {{ key, metaKey: key === 'Meta' && type === 'keydown', bubbles: true, cancelable: true }})))"))?;
+        page.eval("document.getElementById('session').hasAttribute('data-wide')")
+    };
+    page.show(&demo()?)?;
+
+    let one_tap = wide_after("[['keydown', 'Meta'], ['keyup', 'Meta'], ['keydown', 'a'], ['keyup', 'a']]")?;
+    // The menu takes ⌘C and ⌘V: the page sees their letters' releases only.
+    let copy_paste = wide_after("[['keydown', 'Meta'], ['keyup', 'c'], ['keyup', 'Meta'], ['keydown', 'Meta'], ['keyup', 'Meta'], ['keyup', 'v']]")?;
+    let late_release = wide_after("[['keydown', 'Meta'], ['keyup', 'Meta'], ['keyup', 'c'], ['keydown', 'Meta'], ['keyup', 'Meta'], ['keyup', 'v']]")?;
+    let two_taps = wide_after("[['keydown', 'Meta'], ['keyup', 'Meta'], ['keydown', 'Meta'], ['keyup', 'Meta']]")?;
+    let two_more = wide_after("[['keydown', 'Meta'], ['keyup', 'Meta'], ['keydown', 'Meta'], ['keyup', 'Meta']]")?;
+
+    same(&json!([one_tap, copy_paste, late_release, two_taps, two_more]), json!([false, false, false, true, false]), "whether the block is open after each")
+}
+
 fn packs_the_projects_in_the_fewest_columns_and_only_grows_sideways(page: &Page) -> Result<(), String> {
-    const TOGGLE: &str = "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '¬', code: 'KeyL', altKey: true, metaKey: true, bubbles: true, cancelable: true }))";
     const SIZE: &str = "(box => [box.offsetWidth, box.offsetHeight])(document.getElementById('session'))";
     const FITS: &str = "(tasks => tasks.scrollHeight <= tasks.clientHeight)(document.getElementById('tasks'))";
     const COLUMNS: &str = "[...document.querySelectorAll('#tasks .bar-column')].map(column => [...column.querySelectorAll('.bar-group')].map(group => (group.querySelector('.bar-head')?.textContent ?? '') + group.querySelectorAll('.card').length))";
@@ -1056,7 +1074,6 @@ fn packs_the_projects_in_the_fewest_columns_and_only_grows_sideways(page: &Page)
 }
 
 fn keeps_the_rows_in_sight_in_the_first_column_and_fades_the_others(page: &Page) -> Result<(), String> {
-    const TOGGLE: &str = "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '¬', code: 'KeyL', altKey: true, metaKey: true, bubbles: true, cancelable: true }))";
     const IN_SIGHT: &str = "(list => [...document.querySelectorAll('#tasks .card')].filter(card => { const box = card.getBoundingClientRect(); return box.top >= list.top && box.bottom <= list.bottom; }).map(card => card.dataset.id))(document.getElementById('tasks').getBoundingClientRect())";
     const FIRST: &str = "[...document.querySelector('#tasks .bar-column').querySelectorAll('.card')].map(card => card.dataset.id)";
     const PLACES: &str = "(list => [...document.querySelectorAll('#tasks :is(.bar-column:first-child, .bar > .bar-group) .card')].map(card => card.getBoundingClientRect()).filter(box => box.top >= list.top && box.bottom <= list.bottom).map(box => [box.left, box.top, box.width].map(Math.round)))(document.getElementById('tasks').getBoundingClientRect())";
@@ -2087,7 +2104,7 @@ fn an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waitin
     ]), "the waiting answer keeps its ending alone and the Done said with a task open gives way to the task's question")
 }
 
-const TESTS: [(&str, Test); 112] = [
+const TESTS: [(&str, Test); 113] = [
     ("a removed task leaves the panel and a later update brings it back", a_removed_task_leaves_the_panel_and_a_later_update_brings_it_back),
     ("an open task's question follows an answer that asks nothing and never a waiting band", an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waiting_band),
     ("shows research steps and updates them in the right sidebar", shows_research_steps_and_updates_them_in_the_right_sidebar),
@@ -2152,6 +2169,7 @@ const TESTS: [(&str, Test); 112] = [
     ("cuts the name of the work before its time left", keeps_the_percent_and_time_left_whole_in_a_narrow_window),
     ("closes the loading bar when the progress file goes", closes_the_loading_bar_when_the_progress_file_goes),
     ("draws how full the memory and the disk are under the models", draws_how_full_the_memory_and_the_disk_are_under_the_models),
+    ("opens the sessions on two taps of ⌘ and never on two quick menu shortcuts", opens_the_sessions_on_two_taps_of_command_and_never_on_two_quick_menu_shortcuts),
     ("packs the projects in the fewest columns and only grows sideways", packs_the_projects_in_the_fewest_columns_and_only_grows_sideways),
     ("keeps the rows in sight in the first column and fades the others", keeps_the_rows_in_sight_in_the_first_column_and_fades_the_others),
     ("spreads the sessions of every desktop in columns until one is chosen", spreads_the_sessions_of_every_desktop_in_columns_until_one_is_chosen),

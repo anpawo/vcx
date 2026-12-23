@@ -1,4 +1,4 @@
-// ⌘⌥L: the Sessions block grows sideways over the window. The rows in sight stay in the first column, every other session, of any desktop, appears
+// ⌘ tapped twice: the Sessions block grows sideways over the window. The rows in sight stay in the first column, every other session, of any desktop, appears
 // in as few new columns as hold them; a card brings its window up. It leaves its place in the left column while it is wide, so nothing else moves.
 
 import { $, make } from '../dom.js';
@@ -276,14 +276,15 @@ export function showSessions(open, redraw) {
 }
 
 export function wideSessions(redraw) {
-  addEventListener('keydown', event => {
+  const press = event => {
     const toggles = window.vcxKeys.is(event, 'sessions');
     if (!toggles && !(wide.open && window.vcxKeys.is(event, 'close'))) return;
     event.preventDefault();
     // Escape here closes the block alone: it must not stop the turn too.
     event.stopImmediatePropagation();
     if (!event.repeat) showSessions(toggles && !wide.open, redraw);
-  }, true);
+  };
+  for (const type of ['keydown', 'keyup']) addEventListener(type, press, true);
   document.addEventListener('pointerdown', event => wide.open && !event.target.closest?.('#session') && showSessions(false, redraw), true);
   addEventListener('resize', () => {
     if (!wide.open) return;

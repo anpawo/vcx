@@ -9,10 +9,14 @@
     enter: '↩', tab: '⇥', escape: 'esc', arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→',
     backspace: '⌫', delete: '⌦', digits: '1–9',
   };
+  // A double tap: the longest a modifier is held at each tap, and the longest pause between the two.
+  const TAP_MS = 250;
+  const BETWEEN_TAPS_MS = 300;
   // The menus' own keys reach no page: they cannot be given to anything else.
   const MENU_KEYS = ['cmd+z', 'shift+cmd+z', 'cmd+x', 'cmd+c', 'cmd+v', 'alt+shift+cmd+v', 'cmd+a', 'cmd+h', 'alt+cmd+h', 'cmd+k'];
   // `kind`: what a shortcut waits for when it is not one key press. `anywhere`: it acts whatever has the focus, so its
-  // keys must hold ⌘ or ⌃. `with`: the one other shortcut its keys may also be, told apart by what is on screen.
+  // keys must hold ⌘ or ⌃. `taps`: its keys may be a modifier tapped twice (`cmd+cmd`). `with`: the one other
+  // shortcut its keys may also be, told apart by what is on screen.
   const GROUPS = [
     ['Textbox', [
       { id: 'send', keys: 'enter', name: 'Send the prompt' },
@@ -32,7 +36,7 @@
       { id: 'gather', keys: 'ctrl', name: 'Held, select the word under the pointer', kind: 'hold' },
     ]],
     ['Window', [
-      { id: 'sessions', keys: 'alt+cmd+l', name: 'Every session, in columns over the window', anywhere: true },
+      { id: 'sessions', keys: 'cmd+cmd', name: 'Every session, in columns over the window', anywhere: true, taps: true },
       { id: 'close', keys: 'escape', name: 'Close find, a preview or a panel', with: 'stop' },
       { id: 'settings', keys: 'cmd+,', name: 'Settings', anywhere: true },
       { id: 'closeWindow', keys: 'cmd+w', name: 'Close window', anywhere: true },
@@ -43,6 +47,8 @@
   const byId = new Map(rows.map(row => [row.id, row]));
   let changed = {};
   let recorder = null;
+  // The modifier down alone, the last clean tap, and the release that ended a double one.
+  let pressed = null, tapped = null, doubled = null;
 
   const keysOf = id => (changed[id] && changed[id].keys) || byId.get(id).keys;
   const nameOf = id => (changed[id] && changed[id].name) || byId.get(id).name;
@@ -58,6 +64,23 @@
 
   const combo = (event, key = base(event)) => [...held(event), key].join('+');
 
+  // A double tap counts at its second release: the ⌘ of a ⌘C right after a lone tap is not one yet. A menu's keys reach
+  // the page by their release alone, which ends the taps too: ⌘C then ⌘V are not two taps.
+  function tap(event) {
+    const name = isModifier(event) && MODIFIERS[MODIFIER_KEYS.indexOf(event.key)][0], at = event.timeStamp;
+    const before = pressed;
+    pressed = null;
+    if (name && event.type === 'keydown' && !before && !event.repeat && held(event).join() === name) {
+      if (tapped && (tapped.name !== name || at - tapped.at > BETWEEN_TAPS_MS)) tapped = null;
+      pressed = { name, at };
+    } else if (name && event.type === 'keyup' && before?.name === name && at - before.at <= TAP_MS) {
+      doubled = tapped && { event, keys: `${name}+${name}` };
+      tapped = tapped ? null : { name, at };
+    } else tapped = null;
+  }
+
+  const doubleTap = event => (doubled?.event === event ? doubled.keys : null);
+
   // The digit an event picks an option with, or 0. Shift is not looked at: some keyboards need it for a digit.
   function digit(event) {
     const key = /^[1-9]$/.test(event.key) ? event.key : (/^Digit([1-9])$/.exec(event.altKey ? event.code : '') || [])[1];
@@ -66,7 +89,8 @@
   }
 
   function is(event, id) {
-    const kind = byId.get(id).kind;
+    const { kind, taps } = byId.get(id);
+    if (event.type === 'keyup') return Boolean(taps) && doubleTap(event) === keysOf(id);
     if (kind === 'digits') return digit(event) > 0;
     if (kind === 'click') return combo(event, 'click') === keysOf(id);
     if (kind === 'hold') return held(event).join('+') === keysOf(id);
@@ -87,7 +111,8 @@
 
   // The keys a press or a click would give the shortcut, by its kind; null while they are not complete.
   function recorded(id, event) {
-    const kind = byId.get(id).kind, modifiers = held(event);
+    const { kind, taps } = byId.get(id), modifiers = held(event);
+    if (taps && doubleTap(event)) return doubleTap(event);
     if (kind === 'hold') return event.type === 'keydown' && isModifier(event) ? modifiers.join('+') : null;
     if (kind === 'click') return ['click', 'contextmenu'].includes(event.type) && modifiers.length ? combo(event, 'click') : null;
     if (event.type !== 'keydown' || isModifier(event)) return null;
@@ -110,6 +135,9 @@
     for (const [id, value] of Object.entries(shortcuts || {})) if (byId.has(id) && value) changed[id] = { keys: String(value.keys || ''), name: String(value.name || '') };
     document.dispatchEvent(new CustomEvent('vcx:keys'));
   }
+
+  for (const type of ['keydown', 'keyup', 'mousedown', 'wheel']) addEventListener(type, tap, { capture: true, passive: true });
+  addEventListener('blur', () => { pressed = tapped = null; });
 
   // While the Settings sheet records a shortcut, every key and press is its own: no other script sees them.
   for (const type of ['keydown', 'keyup', 'mousedown', 'click', 'contextmenu']) {

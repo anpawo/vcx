@@ -1,7 +1,7 @@
 # To do
 
 - [ ] Find why every Sessions bar reordered at once without a build swap (18/12 at 21:13:51, 21:28:51 and 21:55:37; no card gone, cause not logged)
-- [ ] Rethink how the sessions are shown (the Sessions block and the ⌘⌥L columns), not urgent (23/12/2026)
+- [ ] Rethink how the sessions are shown (the Sessions block and the double-⌘ columns), not urgent (23/12/2026)
 
 VCX holds nothing but Rust, and JS, HTML and CSS for the page (decided 2026-12-13), each part shipped on its own:
 

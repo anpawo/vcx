@@ -80,8 +80,35 @@ pub fn publish(folder: &Path, pid: u32, record: Option<Value>) -> Result<(), Str
     vcx_config::write_private(&file, record.to_string().as_bytes())
 }
 
+/// Removes the records of apps that were killed before they could remove their own.
+pub fn clear_dead(folder: &Path) {
+    for file in fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()) {
+        let pid = file.file_stem().and_then(|stem| stem.to_str()).and_then(|stem| stem.parse::<i32>().ok());
+        if pid.is_some_and(|pid| !crate::relaunch::alive(pid)) {
+            let _ = fs::remove_file(file);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn clears_the_records_of_killed_apps_and_keeps_a_running_ones() {
+        let folder = std::env::temp_dir().join(format!("vcx-app-dead-records-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let mut gone = std::process::Command::new("true").spawn().unwrap();
+        gone.wait().unwrap();
+        let (dead, running) = (folder.join(format!("{}.json", gone.id())), folder.join(format!("{}.json", std::process::id())));
+        fs::write(&dead, "{}").unwrap();
+        fs::write(&running, "{}").unwrap();
+
+        clear_dead(&folder);
+
+        let left = (dead.exists(), running.exists());
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(left, (false, true));
+    }
+
     use super::*;
     use vcx_cli::fleet::{Listed, list};
     use vcx_config::process::start_time;

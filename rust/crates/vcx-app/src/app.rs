@@ -12,7 +12,7 @@ mod restoring;
 mod saving;
 mod ticking;
 
-use crate::{awake, banner, dock, focus, folder, freeze, hold, local, login, machine, menus, placement, relaunch, requests, scroll, tasks, terminate};
+use crate::{awake, banner, dock, fleet, focus, folder, freeze, hold, local, login, machine, menus, placement, relaunch, requests, scroll, tasks, terminate};
 use crate::control::{self, Request};
 use crate::menus::MenuAction;
 use crate::settings::{self, Settings};
@@ -260,6 +260,7 @@ pub fn run(options: Options) -> Result<Infallible, String> {
     });
     let pid = std::process::id();
     let started_at = vcx_config::process::start_time(pid as i32).unwrap_or_default();
+    fleet::clear_dead(&options.homes.fleet());
     let task_places = tasks::read_places(&options.homes.task_places());
     let hold = (!options.windowless).then(|| hold::Hold::start(&options.homes.worker_state()));
     let growth = Arc::new(machine::growth::Growth::kept_in(options.homes.state.join("disk-sizes.json")));

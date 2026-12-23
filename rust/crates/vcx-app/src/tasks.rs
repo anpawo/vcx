@@ -43,8 +43,9 @@ pub struct Entry {
     pub sub: String,
     pub task: String,
     pub state: &'static str,
-    /// Filed by its folder for want of a better place (a worktree, or the group's own folder): `refile` may move it.
-    pub loose: bool,
+    /// Filed by its folder for want of a better place (a worktree, or the group's own folder): the sub-project that
+    /// folder gave, from which `refile` may move it.
+    pub loose: Option<String>,
     /// How far the work the session waits on is, from 0 to 1 ($VCX_PROGRESS_FILE).
     pub progress: Option<f64>,
     pub latest: Option<Latest>,
@@ -66,12 +67,12 @@ pub fn name(summary: &vcx_shell::summary::Summary) -> String {
 /// His projects' root: a task anywhere inside one of its folders is filed under that top folder.
 const SELF_FOLDER: &str = "self";
 
-/// The group and sub-project of a task in `cwd`, and whether it is loose (see `Entry::loose`).
-pub fn placement(cwd: &str) -> (String, String, bool) {
+/// The group and sub-project of a task in `cwd`, and what makes it loose (see `Entry::loose`).
+pub fn placement(cwd: &str) -> (String, String, Option<String>) {
     placement_under(cwd, &vcx_config::homes::home_directory().join(SELF_FOLDER))
 }
 
-fn placement_under(cwd: &str, root: &Path) -> (String, String, bool) {
+fn placement_under(cwd: &str, root: &Path) -> (String, String, Option<String>) {
     let folder = fs::canonicalize(cwd).unwrap_or_else(|_| cwd.into());
     let root = fs::canonicalize(root).unwrap_or_else(|_| root.to_owned());
     let repo = folder.ancestors().take_while(|dir| *dir != root).find(|dir| dir.join(".git").exists())
@@ -80,7 +81,7 @@ fn placement_under(cwd: &str, root: &Path) -> (String, String, bool) {
     let top = folder.strip_prefix(&root).ok().and_then(|inner| inner.components().next());
     let group = top.map_or_else(|| folder.to_owned(), |top| root.join(top));
     let sub = sub_under(folder, &root);
-    let loose = repo.is_some() || sub.is_empty();
+    let loose = (repo.is_some() || sub.is_empty()).then(|| sub.clone());
     (group.to_string_lossy().into_owned(), sub, loose)
 }
 
@@ -90,10 +91,14 @@ fn words(text: &str) -> Vec<String> {
 
 /// Puts each loose card in the sub-project of its group, among those the bar shows, that its name names most (a
 /// `acmecapital` worktree named "Stele …" under `stele`, "Recon merge" at `s14` under `trade-recon`); a tie or no
-/// match leaves it where its folder put it.
-pub fn refile(mut entries: Vec<Entry>) -> Vec<Entry> {
+/// match leaves it where it was already filed (`places`) while its folder is the same, so an agent renaming its
+/// session, or the last other window of a sub-project closing, moves no card under him; else where its folder put it.
+pub fn refile(mut entries: Vec<Entry>, places: &[Place]) -> Vec<Entry> {
     let shown: Vec<(String, String)> = entries.iter().filter(|entry| !entry.sub.is_empty()).map(|entry| (entry.group.clone(), entry.sub.clone())).collect();
-    for entry in entries.iter_mut().filter(|entry| entry.loose) {
+    for entry in entries.iter_mut().filter(|entry| entry.loose.is_some()) {
+        if let Some(held) = places.iter().find(|place| place.id == entry.id && place.group == entry.group && place.loose == entry.loose) {
+            entry.sub = held.sub.clone();
+        }
         let named = words(&entry.task);
         let mut subs: Vec<&str> = shown.iter().filter(|(group, _)| *group == entry.group).map(|(_, sub)| sub.as_str()).collect();
         subs.sort_unstable();
@@ -190,6 +195,8 @@ pub struct Place {
     pub id: String,
     pub group: String,
     pub sub: String,
+    /// `Entry::loose` when it was put there.
+    pub loose: Option<String>,
 }
 
 /// Puts the cards in the places they already hold, so closing a window moves no other card or group. A new card, or one
@@ -198,6 +205,9 @@ pub fn arrange(mut entries: Vec<Entry>, places: &mut Vec<Place>) -> Vec<Entry> {
     for entry in &entries {
         let known = places.iter().position(|place| place.id == entry.id);
         if known.is_some_and(|at| places[at].group == entry.group && places[at].sub == entry.sub) {
+            if let Some(at) = known {
+                places[at].loose = entry.loose.clone();
+            }
             continue;
         }
         if let Some(at) = known {
@@ -205,7 +215,7 @@ pub fn arrange(mut entries: Vec<Entry>, places: &mut Vec<Place>) -> Vec<Entry> {
         }
         let after = |same: &dyn Fn(&Place) -> bool| places.iter().rposition(same).map(|at| at + 1);
         let at = after(&|place| place.group == entry.group && place.sub == entry.sub).or_else(|| after(&|place| place.group == entry.group)).unwrap_or(places.len());
-        places.insert(at, Place { id: entry.id.clone(), group: entry.group.clone(), sub: entry.sub.clone() });
+        places.insert(at, Place { id: entry.id.clone(), group: entry.group.clone(), sub: entry.sub.clone(), loose: entry.loose.clone() });
     }
     while places.len() > REMEMBERED {
         let Some(gone) = places.iter().position(|place| !entries.iter().any(|entry| entry.id == place.id)) else { break };
@@ -218,14 +228,14 @@ pub fn arrange(mut entries: Vec<Entry>, places: &mut Vec<Place>) -> Vec<Entry> {
 pub fn read_places(file: &Path) -> Vec<Place> {
     let Ok(text) = fs::read_to_string(file) else { return Vec::new() };
     let Ok(Value::Array(places)) = serde_json::from_str(&text) else { return Vec::new() };
-    places.iter().filter_map(|place| Some(Place { id: place["id"].as_str()?.into(), group: place["group"].as_str()?.into(), sub: place["sub"].as_str()?.into() })).collect()
+    places.iter().filter_map(|place| Some(Place { id: place["id"].as_str()?.into(), group: place["group"].as_str()?.into(), sub: place["sub"].as_str()?.into(), loose: place["loose"].as_str().map(str::to_owned) })).collect()
 }
 
 pub fn write_places(file: &Path, places: &[Place]) -> Result<(), String> {
     if let Some(folder) = file.parent() {
         vcx_config::private_folder(folder)?;
     }
-    let places: Vec<Value> = places.iter().map(|place| json!({"id": place.id, "group": place.group, "sub": place.sub})).collect();
+    let places: Vec<Value> = places.iter().map(|place| json!({"id": place.id, "group": place.group, "sub": place.sub, "loose": place.loose})).collect();
     vcx_config::write_private(file, (serde_json::to_string_pretty(&places).expect("JSON values") + "\n").as_bytes())
 }
 
@@ -285,7 +295,7 @@ mod tests {
         let group = fs::canonicalize(root.join("labs")).unwrap().to_string_lossy().into_owned();
 
         fs::remove_dir_all(&folder).unwrap();
-        assert_eq!(placement, (group, "abc".into(), true));
+        assert_eq!(placement, (group, "abc".into(), Some("abc".into())));
     }
 
     #[test]
@@ -306,12 +316,27 @@ mod tests {
 
     #[test]
     fn moves_a_loose_card_into_the_shown_sub_project_its_name_names_most() {
-        let loose = |id: &str, sub: &str, task: &str| Entry { task: task.into(), loose: true, ..card(id, "/s14", sub) };
+        let loose = |id: &str, sub: &str, task: &str| Entry { task: task.into(), loose: Some(sub.into()), ..card(id, "/s14", sub) };
         let entries = vec![card("a", "/s14", "stele"), card("b", "/s14", "trade-recon"), card("c", "/other", "recon"), loose("w", "trade-recon", "everywhere stele change"), loose("r", "", "Recon merge"), loose("t", "", "stele recon tie"), loose("n", "", "Fix bubble"), Entry { task: "stele".into(), ..card("f", "/s14", "trade-recon") }];
 
-        let subs: Vec<String> = refile(entries).into_iter().map(|entry| entry.sub).collect();
+        let subs: Vec<String> = refile(entries, &[]).into_iter().map(|entry| entry.sub).collect();
 
         assert_eq!(subs, ["stele", "trade-recon", "recon", "stele", "trade-recon", "", "", "trade-recon"]);
+    }
+
+    #[test]
+    fn keeps_a_loose_card_where_its_name_filed_it_once_renamed_until_its_folder_changes() {
+        let loose = |folder: &str, task: &str| Entry { task: task.into(), loose: Some(folder.into()), ..card("r", "/s14", folder) };
+        let mut places = Vec::new();
+        let mut file = |entries: Vec<Entry>| arrange(refile(entries, &places.clone()), &mut places).into_iter().map(|entry| format!("{} {}", entry.id, entry.sub)).collect::<Vec<_>>();
+
+        let named = file(vec![card("a", "/s14", "recon"), loose("", "Recon merge"), card("b", "/s14", "recon")]);
+        let renamed = file(vec![card("a", "/s14", "recon"), loose("", "Fix tests"), card("b", "/s14", "recon")]);
+        let alone = file(vec![loose("", "Fix tests")]);
+        let moved = file(vec![loose("stele", "Fix tests")]);
+
+        assert_eq!(named, ["a recon", "r recon", "b recon"]);
+        assert_eq!((renamed, alone, moved), (named, vec!["r recon".to_owned()], vec!["r stele".to_owned()]));
     }
 
     #[test]
@@ -325,7 +350,7 @@ mod tests {
 
     #[test]
     fn lists_the_older_apps_windows_first_in_both_apps() {
-        let entry = |id: &str| Entry { id: id.into(), group: "/p".into(), sub: String::new(), task: id.into(), state: "ready", loose: false, progress: None, latest: None };
+        let entry = |id: &str| Entry { id: id.into(), group: "/p".into(), sub: String::new(), task: id.into(), state: "ready", loose: None, progress: None, latest: None };
 
         let in_old = merge(Vec::new(), vec![entry("old")], vec![entry("new")]);
         let in_new = merge(vec![entry("old")], vec![entry("new")], Vec::new());
@@ -335,7 +360,7 @@ mod tests {
     }
 
     fn card(id: &str, group: &str, sub: &str) -> Entry {
-        Entry { id: id.into(), group: group.into(), sub: sub.into(), task: id.into(), state: "ready", loose: false, progress: None, latest: None }
+        Entry { id: id.into(), group: group.into(), sub: sub.into(), task: id.into(), state: "ready", loose: None, progress: None, latest: None }
     }
 
     #[test]
@@ -400,7 +425,7 @@ mod tests {
     #[test]
     fn reads_back_the_places_it_wrote() {
         let file = std::env::temp_dir().join(format!("vcx-app-places-{}/places.json", std::process::id()));
-        let places = vec![Place { id: "a".into(), group: "/p".into(), sub: "x".into() }];
+        let places = vec![Place { id: "a".into(), group: "/p".into(), sub: "x".into(), loose: Some(String::new()) }];
 
         write_places(&file, &places).unwrap();
         let read = read_places(&file);
@@ -421,7 +446,7 @@ mod tests {
 
     #[test]
     fn marks_only_the_receiving_window_current_and_gives_each_its_progress() {
-        let entries = [Entry { id: "A".into(), group: "/p".into(), sub: String::new(), task: "one".into(), state: "working", loose: false, progress: Some(0.4), latest: Some(Latest { ending: Some("next".into()), since: Some(5.0) }) }, Entry { id: "B".into(), group: "/q".into(), sub: "app".into(), task: "two".into(), state: "ready", loose: false, progress: None, latest: None }];
+        let entries = [Entry { id: "A".into(), group: "/p".into(), sub: String::new(), task: "one".into(), state: "working", loose: None, progress: Some(0.4), latest: Some(Latest { ending: Some("next".into()), since: Some(5.0) }) }, Entry { id: "B".into(), group: "/q".into(), sub: "app".into(), task: "two".into(), state: "ready", loose: None, progress: None, latest: None }];
 
         let sent = message(&entries, "B", |id| id == "B");
 

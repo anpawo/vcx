@@ -1041,6 +1041,22 @@ fn opens_the_sessions_on_two_taps_of_command_and_never_on_two_quick_menu_shortcu
     same(&json!([one_tap, copy_paste, late_release, two_taps, two_more]), json!([false, false, false, true, false]), "whether the block is open after each")
 }
 
+fn closes_the_sessions_on_any_key_and_when_the_pointer_leaves_them(page: &Page) -> Result<(), String> {
+    const OPEN: &str = "document.getElementById('session').hasAttribute('data-wide')";
+    let open_after = |script: &str| page.eval(TOGGLE).and_then(|_| page.eval(script)).and_then(|_| page.eval(OPEN));
+    page.show(&demo()?)?;
+
+    let modifier = open_after("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true, bubbles: true }))")?;
+    page.eval(TOGGLE)?;
+    let letter = open_after("window.typed = document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true }))")?;
+    let typed = page.eval("window.typed")?;
+    let left = open_after("document.getElementById('session').dispatchEvent(new MouseEvent('mouseleave'))")?;
+    let left_closed = page.eval("document.getElementById('session').dispatchEvent(new MouseEvent('mouseleave'))").and_then(|_| page.eval(OPEN))?;
+
+    same(&json!([modifier, letter, left, left_closed]), json!([true, false, false, false]), "whether the block is open after a modifier, a letter, and the pointer leaving it open then closed")?;
+    same(&typed, json!(true), "the letter still reaches what has the focus")
+}
+
 fn packs_the_projects_in_the_fewest_columns_and_only_grows_sideways(page: &Page) -> Result<(), String> {
     const SIZE: &str = "(box => [box.offsetWidth, box.offsetHeight])(document.getElementById('session'))";
     const FITS: &str = "(tasks => tasks.scrollHeight <= tasks.clientHeight)(document.getElementById('tasks'))";
@@ -2124,7 +2140,7 @@ fn an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waitin
     ]), "the waiting answer keeps its ending alone and the Done said with a task open gives way to the task's question")
 }
 
-const TESTS: [(&str, Test); 114] = [
+const TESTS: [(&str, Test); 115] = [
     ("a removed task leaves the panel and a later update brings it back", a_removed_task_leaves_the_panel_and_a_later_update_brings_it_back),
     ("an open task's question follows an answer that asks nothing and never a waiting band", an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waiting_band),
     ("shows research steps and updates them in the right sidebar", shows_research_steps_and_updates_them_in_the_right_sidebar),
@@ -2190,6 +2206,7 @@ const TESTS: [(&str, Test); 114] = [
     ("closes the loading bar when the progress file goes", closes_the_loading_bar_when_the_progress_file_goes),
     ("draws how full the memory and the disk are under the models", draws_how_full_the_memory_and_the_disk_are_under_the_models),
     ("opens the sessions on two taps of ⌘ and never on two quick menu shortcuts", opens_the_sessions_on_two_taps_of_command_and_never_on_two_quick_menu_shortcuts),
+    ("closes the sessions on any key and when the pointer leaves them", closes_the_sessions_on_any_key_and_when_the_pointer_leaves_them),
     ("packs the projects in the fewest columns and only grows sideways", packs_the_projects_in_the_fewest_columns_and_only_grows_sideways),
     ("keeps the last card in place when a project's name is at the list's top edge", keeps_the_last_card_in_place_when_a_projects_name_is_at_the_lists_top_edge),
     ("keeps the rows in sight in the first column and fades the others", keeps_the_rows_in_sight_in_the_first_column_and_fades_the_others),

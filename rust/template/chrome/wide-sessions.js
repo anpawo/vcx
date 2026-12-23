@@ -281,13 +281,18 @@ export function showSessions(open, redraw) {
 export function wideSessions(redraw) {
   const press = event => {
     const toggles = window.vcxKeys.is(event, 'sessions');
-    if (!toggles && !(wide.open && window.vcxKeys.is(event, 'close'))) return;
+    if (!toggles && !(wide.open && window.vcxKeys.is(event, 'close'))) {
+      // Any other key closes it and still acts, so he can type on. A modifier alone does not: it may be the first of two taps.
+      if (event.type === 'keydown' && !window.vcxKeys.isModifier(event)) showSessions(false, redraw);
+      return;
+    }
     event.preventDefault();
     // Escape here closes the block alone: it must not stop the turn too.
     event.stopImmediatePropagation();
     if (!event.repeat) showSessions(toggles && !wide.open, redraw);
   };
   for (const type of ['keydown', 'keyup']) addEventListener(type, press, true);
+  $('session').addEventListener('mouseleave', () => showSessions(false, redraw));
   document.addEventListener('pointerdown', event => wide.open && !event.target.closest?.('#session') && showSessions(false, redraw), true);
   addEventListener('resize', () => {
     if (!wide.open) return;

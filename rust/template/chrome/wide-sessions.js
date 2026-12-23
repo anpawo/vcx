@@ -9,7 +9,7 @@ import { REDUCED_MOTION_MS, shown } from './state.js';
 const GROW_MS = 280;
 // Closing, it lets the columns' rows fade before it shuts over them.
 const CLOSE_AFTER_MS = 80;
-// Its fill and shadow come and go softly; closing, once it is back at its place.
+// Its fill and shadow come softly; closing, they go as it shrinks and are gone once it stops.
 const TINT_MS = 260;
 const EASING = 'cubic-bezier(.16, 1, .3, 1)';
 const COLUMN_PX = 220;
@@ -250,18 +250,16 @@ export function showSessions(open, redraw) {
   panel.style.removeProperty('height');
   redraw();
   tasks.scrollTop = wide.scroll;
-  const to = sizeOf(panel);
+  const size = sizeOf(panel), to = { ...size, ...look() };
   // Over the window until it is back at its place's size.
   panel.dataset.closing = '';
-  Object.assign(panel.style, to);
+  Object.assign(panel.style, size);
   // The rows keep their final width while the block shuts over them.
   bar.style.width = `${bar.offsetWidth}px`;
   fadeRows(rows);
-  tint(before);
-  play(from, to, CLOSE_AFTER_MS, () => {
-    const filled = look();
+  wide.tint?.cancel();
+  play({ ...from, ...before }, to, CLOSE_AFTER_MS, () => {
     delete panel.dataset.closing;
-    tint(filled);
     bar.style.removeProperty('width');
     panel.style.removeProperty('width');
     panel.style.removeProperty('height');

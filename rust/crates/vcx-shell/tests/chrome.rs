@@ -1086,6 +1086,7 @@ fn keeps_the_rows_in_sight_in_the_first_column_and_fades_the_others(page: &Page)
     page.eval("Object.defineProperty(document, 'hidden', { value: false, configurable: true })")?;
     page.eval("document.getElementById('tasks').scrollTop = 150")?;
     let (in_sight, before) = (page.eval(IN_SIGHT)?, page.eval(PLACES)?);
+    let resting_shadow = page.eval("getComputedStyle(document.getElementById('session')).boxShadow")?;
 
     page.eval(TOGGLE)?;
     let (first, opening) = (page.eval(FIRST)?, page.eval(LARGEST_MOVE)?);
@@ -1095,6 +1096,7 @@ fn keeps_the_rows_in_sight_in_the_first_column_and_fades_the_others(page: &Page)
     page.settle()?;
     page.eval(TOGGLE)?;
     let closing = page.eval(LARGEST_MOVE)?;
+    let shrinking = page.eval("document.getElementById('session').getAnimations().map(motion => { const last = motion.effect.getKeyframes().at(-1); return [last.boxShadow, 'width' in last]; })")?;
     page.settle()?;
     let left_over = page.until(LEFT_OVER, json!([0, "", "", 150]));
     page.eval("delete document.hidden")?;
@@ -1104,6 +1106,7 @@ fn keeps_the_rows_in_sight_in_the_first_column_and_fades_the_others(page: &Page)
     same(&places, before, "where those cards stand once open")?;
     same(&json!([all, fits]), json!([18, true]), "every session shown, without scrolling")?;
     check([&opening, &closing].iter().all(|moved| moved.as_f64().is_some_and(|px| px < 0.1)), format!("rows moved by {opening} and {closing}"))?;
+    same(&shrinking, json!([[resting_shadow, true]]), "the one motion that shrinks the block and brings its resting shadow back")?;
     left_over.map(drop)
 }
 

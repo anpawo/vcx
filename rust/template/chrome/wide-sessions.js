@@ -18,8 +18,11 @@ const COLUMN_GAP_PX = 14;
 const FRAME_PX = 22;
 // How much taller the columns get at each try when the window has no room for all of them side by side.
 const TALLER_BY_PX = 40;
-// `kept`: the cards in sight when it opened, top to bottom, and how much of each was.
-const wide = { open: false, scroll: 0, motion: null, tint: null, kept: [] };
+// `kept`: the cards whole in sight when it opened, top to bottom, with which names above them were, the first row's
+// place in the list being `top`.
+const wide = { open: false, scroll: 0, motion: null, tint: null, kept: [], top: 0 };
+// A box WebKit lays out on a fraction of a pixel is still whole.
+const WHOLE = .98;
 
 export const sessionsWide = () => wide.open;
 
@@ -93,32 +96,59 @@ function poured(projects, room, gap, tallOf) {
   return columns;
 }
 
-// What stays in the first column: the cards that were in sight, less the most hidden one at either end until they fit.
+function keep(rows) {
+  const whole = rows.filter(row => seenShare(row.box) >= WHOLE);
+  wide.kept = [];
+  let name = false, sub = false, first = null;
+  for (const row of whole) {
+    const { node, box } = row;
+    if (node.matches('.bar-head')) name = true, first ??= box;
+    else if (node.matches('.bar-sub')) sub = true, first ??= box;
+    else {
+      first ??= box;
+      wide.kept.push({ id: node.dataset.id, name, sub });
+      name = sub = false;
+    }
+  }
+  wide.top = first ? first.top - $('tasks').getBoundingClientRect().top : 0;
+}
+
+// What stays in the first column: the cards that were whole in sight, with only the names that were. In a window made
+// shorter since, the last ones leave until the rest fits.
 function keptPieces(projects, room, gap, tallOf) {
-  const pieces = () => projects.map(({ name, cards }) => ({ name, cards: cards.filter(card => wide.kept.some(({ id }) => id === card.node.dataset.id)) }))
-    .filter(piece => piece.cards.length);
+  const pieces = () => projects.flatMap(project => {
+    const kept = wide.kept.filter(({ id }) => project.cards.some(card => card.node.dataset.id === id));
+    const cards = project.cards.filter(card => kept.some(({ id }) => id === card.node.dataset.id));
+    if (!cards.length) return [];
+    const { sub } = cards[0];
+    const labelled = kept.some(each => each.sub && project.cards.find(card => card.node.dataset.id === each.id).sub === sub);
+    return [{ name: kept.some(each => each.name) ? project.name : '', cards, under: labelled ? '' : sub }];
+  });
   const tall = all => all.reduce((sum, piece) => sum + gap + tallOf(piece), -gap);
   let kept = pieces();
   while (wide.kept.length > 1 && tall(kept) > room) {
-    if (wide.kept[0].seen < wide.kept.at(-1).seen) wide.kept.shift();
-    else wide.kept.pop();
+    wide.kept.pop();
     kept = pieces();
   }
   return kept;
 }
+
+// The first column's width: the narrow list's, so its cards keep theirs.
+const firstWidth = () => $('side-left').clientWidth - FRAME_PX;
 
 // The projects drawn in `bar`: the first column as it was in sight, the rest shared between as few columns as its
 // place's height allows. When the window is too narrow for them, projects are cut to
 // fill each column, then the columns get taller and the block scrolls.
 export function drawColumns(bar, projects) {
   $('session').style.height = `${placeHeight()}px`;
+  const listGap = parseFloat(getComputedStyle($('session')).getPropertyValue('--list-gap'));
   const measured = make('div', 'bar-column');
   bar.replaceChildren(measured);
   bar.style.width = `${COLUMN_PX}px`;
   const gap = parseFloat(getComputedStyle(measured).rowGap) || 0;
   const known = new Map();
   const tallOf = piece => {
-    const key = JSON.stringify(piece.cards.map(card => card.node.dataset.id));
+    const key = JSON.stringify([piece.name, piece.under, piece.cards.map(card => card.node.dataset.id)]);
     if (!known.has(key)) {
       measured.replaceChildren(groupNode(piece));
       known.set(key, measured.offsetHeight);
@@ -126,9 +156,10 @@ export function drawColumns(bar, projects) {
     return known.get(key);
   };
   const across = innerWidth - 2 * $('side-left').offsetLeft - FRAME_PX;
-  const most = Math.max(1, Math.floor((across + COLUMN_GAP_PX) / (COLUMN_PX + COLUMN_GAP_PX)));
   let room = Math.max(TALLER_BY_PX, columnRoom(bar));
-  const first = keptPieces(projects, room, gap, tallOf);
+  const first = keptPieces(projects, room, listGap, tallOf);
+  const columnsIn = width => Math.max(0, Math.floor((width + COLUMN_GAP_PX) / (COLUMN_PX + COLUMN_GAP_PX)));
+  const most = first.length ? 1 + columnsIn(across - firstWidth() - COLUMN_GAP_PX) : columnsIn(across);
   const stays = new Set(first.flatMap(piece => piece.cards));
   const others = projects.map(({ name, cards }) => ({ name, cards: cards.filter(card => !stays.has(card)) })).filter(piece => piece.cards.length);
   const free = Math.max(1, most - (first.length ? 1 : 0));
@@ -151,6 +182,13 @@ export function drawColumns(bar, projects) {
     column.append(...pieces.map(groupNode));
     return column;
   }));
+  if (!first.length) return;
+  const column = bar.firstElementChild, tasks = $('tasks');
+  column.classList.add('in-sight');
+  column.style.width = `${firstWidth()}px`;
+  // Every row on the pixel it was on.
+  const top = column.querySelector('.bar-head, .bar-sub, .card').getBoundingClientRect().top + tasks.scrollTop - tasks.getBoundingClientRect().top;
+  column.style.marginTop = `${wide.top - top}px`;
 }
 
 const sizeOf = node => ({ width: `${node.offsetWidth}px`, height: `${node.offsetHeight}px` });
@@ -158,8 +196,9 @@ const sizeOf = node => ({ width: `${node.offsetWidth}px`, height: `${node.offset
 // As wide as its columns, never less than its place.
 export function fitWide() {
   if (!wide.open) return;
-  const count = Math.max(1, $('tasks').querySelector('.bar').children.length);
-  const width = Math.max($('side-left').clientWidth, count * COLUMN_PX + (count - 1) * COLUMN_GAP_PX + FRAME_PX);
+  const columns = [...$('tasks').querySelector('.bar').children];
+  const wanted = columns.reduce((sum, column) => sum + COLUMN_GAP_PX + (column.matches('.in-sight') ? firstWidth() : COLUMN_PX), FRAME_PX - COLUMN_GAP_PX);
+  const width = Math.max($('side-left').clientWidth, wanted);
   $('tasks').querySelector('.bar').style.width = `${width - FRAME_PX}px`;
   $('session').style.width = `${width}px`;
 }
@@ -192,7 +231,7 @@ export function showSessions(open, redraw) {
   delete panel.dataset.closing;
   if (open) {
     wide.scroll = tasks.scrollTop;
-    wide.kept = rows.filter(row => row.node.matches('.card')).map(({ node, box }) => ({ id: node.dataset.id, seen: seenShare(box) })).filter(({ seen }) => seen > 0);
+    keep(rows);
   }
   wide.open = open;
   panel.toggleAttribute('data-wide', open);

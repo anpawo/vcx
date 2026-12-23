@@ -1051,6 +1051,7 @@ fn keeps_the_rows_in_sight_in_the_first_column_and_fades_the_others(page: &Page)
     const TOGGLE: &str = "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '¬', code: 'KeyL', altKey: true, metaKey: true, bubbles: true, cancelable: true }))";
     const IN_SIGHT: &str = "(list => [...document.querySelectorAll('#tasks .card')].filter(card => { const box = card.getBoundingClientRect(); return box.top >= list.top && box.bottom <= list.bottom; }).map(card => card.dataset.id))(document.getElementById('tasks').getBoundingClientRect())";
     const FIRST: &str = "[...document.querySelector('#tasks .bar-column').querySelectorAll('.card')].map(card => card.dataset.id)";
+    const PLACES: &str = "(list => [...document.querySelectorAll('#tasks :is(.bar-column:first-child, .bar > .bar-group) .card')].map(card => card.getBoundingClientRect()).filter(box => box.top >= list.top && box.bottom <= list.bottom).map(box => [box.left, box.top, box.width].map(Math.round)))(document.getElementById('tasks').getBoundingClientRect())";
     const LARGEST_MOVE: &str = "Math.max(0, ...[...document.querySelectorAll('#tasks :is(.card, .bar-head)')].flatMap(node => node.getAnimations()).map(motion => Math.abs(parseFloat(/translateY\\((.*)px/.exec(motion.effect.getKeyframes()[0].transform)?.[1] ?? 0))))";
     const LEFT_OVER: &str = "[document.querySelectorAll('.bar-leaving').length, document.querySelector('#tasks .bar').getAttribute('style') || '', document.getElementById('session').getAttribute('style') || '', document.getElementById('tasks').scrollTop]";
     page.show(&demo()?)?;
@@ -1059,10 +1060,11 @@ fn keeps_the_rows_in_sight_in_the_first_column_and_fades_the_others(page: &Page)
     // The test window is hidden, and a hidden window moves nothing.
     page.eval("Object.defineProperty(document, 'hidden', { value: false, configurable: true })")?;
     page.eval("document.getElementById('tasks').scrollTop = 150")?;
-    let in_sight = page.eval(IN_SIGHT)?;
+    let (in_sight, before) = (page.eval(IN_SIGHT)?, page.eval(PLACES)?);
 
     page.eval(TOGGLE)?;
     let (first, opening) = (page.eval(FIRST)?, page.eval(LARGEST_MOVE)?);
+    let places = page.eval("document.getAnimations().forEach(motion => motion.finish())").and_then(|_| page.eval(PLACES))?;
     let all = page.eval("new Set([...document.querySelectorAll('#tasks .bar .card')].map(card => card.dataset.id)).size")?;
     let fits = page.eval("(tasks => tasks.scrollHeight <= tasks.clientHeight)(document.getElementById('tasks'))")?;
     page.settle()?;
@@ -1072,13 +1074,11 @@ fn keeps_the_rows_in_sight_in_the_first_column_and_fades_the_others(page: &Page)
     let left_over = page.until(LEFT_OVER, json!([0, "", "", 150]));
     page.eval("delete document.hidden")?;
 
-    let ids = |value: &Value| value.as_array().map(|all| all.iter().filter_map(|id| id.as_str().map(str::to_owned)).collect::<Vec<_>>()).unwrap_or_default();
-    let (seen, first) = (ids(&in_sight), ids(&first));
-    let kept = seen.iter().filter(|id| first.contains(id)).count();
-    check(!seen.is_empty() && kept + 1 >= seen.len(), format!("in sight were {seen:?}, the first column has {first:?}"))?;
-    check(first.len() <= seen.len() + 1, format!("the first column took rows out of sight: {first:?}, in sight were {seen:?}"))?;
+    check(in_sight.as_array().is_some_and(|all| !all.is_empty()), "nothing was in sight")?;
+    same(&first, in_sight, "the first column")?;
+    same(&places, before, "where those cards stand once open")?;
     same(&json!([all, fits]), json!([18, true]), "every session shown, without scrolling")?;
-    check([&opening, &closing].iter().all(|moved| moved.as_f64().is_some_and(|px| px < 60.0)), format!("rows moved by {opening} and {closing}"))?;
+    check([&opening, &closing].iter().all(|moved| moved.as_f64().is_some_and(|px| px < 0.1)), format!("rows moved by {opening} and {closing}"))?;
     left_over.map(drop)
 }
 

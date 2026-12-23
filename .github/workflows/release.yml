@@ -1,0 +1,68 @@
+# Vibe Code X built, zipped and published as one release on each change to main; the build releases
+# before it are deleted, so the latest is the only one. A release under any other tag is kept.
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", "reports/**", "research_notes/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    env:
+      RUSTC_WRAPPER: ""
+    steps:
+      - uses: actions/checkout@v5
+
+      # Cargo fetches the optional Webstone renderer even with its feature off, and its repo is private.
+      - name: Leave out the private renderer
+        run: |
+          manifest=rust/crates/vcx-shell/Cargo.toml
+          sed -i '' -e '/anpawo\/webstone\.git/d' -e 's/^webstone = \[.*/webstone = []/' "$manifest"
+          ! grep -n 'anpawo/webstone' "$manifest"
+
+      - name: Build
+        working-directory: rust
+        run: |
+          rustup update stable --no-self-update
+          rustc --version
+          cargo bundle
+
+      - name: Zip
+        run: |
+          mkdir out
+          app="dist/VCX Rust.app"
+          version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+          minimum=$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")
+          # ditto, not zip: it keeps the signature intact.
+          ditto -c -k --keepParent "$app" "out/Vibe-Code-X-$version.zip"
+          cat > notes.md <<EOF
+          Vibe Code X built from ${GITHUB_SHA::7}, for Apple Silicon, macOS $minimum or later.
+
+          ## Install
+
+          1. Download the zip below, unzip it, and move the app to \`~/Applications\`.
+          2. Open it once. macOS refuses, because the build is signed ad-hoc: go to **System Settings → Privacy & Security → Open Anyway**.
+          3. Open it again.
+          EOF
+          cat notes.md
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
+          gh release create "$tag" out/*.zip --target "$GITHUB_SHA" --title "Vibe Code X $(date -u +%Y-%m-%d)" --notes-file notes.md --latest
+          for old in $(gh release list --limit 100 --json tagName --jq ".[] | select(.tagName != \"$tag\" and (.tagName | startswith(\"build-\"))) | .tagName"); do
+            gh release delete "$old" --yes --cleanup-tag
+          done
+          gh release list

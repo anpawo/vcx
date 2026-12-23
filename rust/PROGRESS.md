@@ -19,7 +19,7 @@ A session edits and commits only the paths it owns. To write to one, read its id
 | Rust config | 4: settings, state folders, the command line | `crates/vcx-config/` (new), `crates/vcx-cli/` (new) |
 | Rust worker | 5: the worker | `crates/vcx-worker/` (new), `crates/vcx-proto/`, `crates/vcx-testkit/` |
 | Rust agents | 5: provider adapters | `crates/vcx-agents/` (new), `fixtures/streams/` (new) |
-| Rust launchers | `vcx`, the opener and ⌥⌘J | `../../opener/` |
+| Rust launchers | `vcx`, the opener and ⌥⌘J | `opener/` in [my-apps](https://github.com/anpawo/my-apps) |
 | Rust report (the launching session) | conformance suite, integration | `crates/vcx-conformance/` (new), `Cargo.toml`, this file |
 
 ## Rules of the shared tree

@@ -1,8 +1,9 @@
 // ⌘ tapped twice: the Sessions block grows sideways over the window. The rows in sight stay in the first column, every other session, of any desktop, appears
-// in as few new columns as hold them; a card brings its window up. It leaves its place in the left column while it is wide, so nothing else moves.
+// beside them, each project one framed block (session-blocks.js); a card brings its window up. It leaves its place in the left column while it is wide, so nothing else moves.
 
 import { $, make } from '../dom.js';
 import { fadeRows, readRows, seenShare } from './column-flow.js';
+import { drawFrames, placeBlocks } from './session-blocks.js';
 import { groupNode } from './session-group.js';
 import { REDUCED_MOTION_MS, shown } from './state.js';
 
@@ -18,17 +19,20 @@ const COLUMN_GAP_PX = 14;
 const FRAME_PX = 22;
 // How much taller the columns get at each try when the window has no room for all of them side by side.
 const TALLER_BY_PX = 40;
-// `kept`: the cards whole in sight when it opened, top to bottom, with which names above them were, the first row's
-// place in the list being `top`.
-const wide = { open: false, scroll: 0, motion: null, tint: null, kept: [], top: 0 };
+// `kept`: the cards in sight when it opened, top to bottom, with which names above them were, the first row's place in
+// the list being `top`. `lower`: how much further down the block goes to show the last one whole. `across`: its columns' width.
+const wide = { open: false, scroll: 0, motion: null, tint: null, kept: [], top: 0, lower: 0, across: 0 };
 // A box WebKit lays out on a fraction of a pixel is still whole.
 const WHOLE = .98;
+const EDGE_PX = 1;
+// A card cut at the list's bottom is still one he sees from this share of it.
+const PART_SEEN = .2;
 // The rows' heights add up to at most this much more than they take.
 const ROUNDING_PX = 2;
 
 export const sessionsWide = () => wide.open;
 
-// Its place's height, which it keeps: it only grows sideways. Models under it is pushed to the bottom of the column.
+// Its place's height, which it keeps but for a last card to show whole. Models under it is pushed to the bottom of the column.
 function placeHeight() {
   const left = $('side-left');
   return $('models').offsetTop - (parseFloat(getComputedStyle(left).rowGap) || 0);
@@ -44,81 +48,34 @@ function columnRoom(bar) {
 // What the first column holds from its first row, which may stand higher than a column starts: the list was scrolled.
 const keptRoom = () => $('tasks').clientHeight - wide.top + ROUNDING_PX;
 
-// A project taller than a column goes on in the next one, under its name again.
-function cut({ name, cards }, room, tallOf) {
-  const pieces = [];
-  for (const card of cards) {
-    const longer = { name, cards: [...(pieces.at(-1)?.cards ?? []), card] };
-    if (pieces.length && tallOf(longer) <= room) pieces[pieces.length - 1] = longer;
-    else pieces.push({ name, cards: [card] });
-  }
-  return pieces;
-}
-
-// Each piece in the first column with room left for it.
-function firstFit(pieces, room, gap) {
-  const columns = [];
-  for (const piece of pieces) {
-    const column = columns.find(each => each.tall + gap + piece.tall <= room);
-    if (column) column.pieces.push(piece), column.tall += gap + piece.tall;
-    else columns.push({ pieces: [piece], tall: piece.tall });
-  }
-  return columns.map(column => column.pieces);
-}
-
-// The same number of columns as `firstFit` needs at best, each piece in the shortest one with room for it.
-function evenly(pieces, room, gap) {
-  const tallestFirst = [...pieces].sort((a, b) => b.tall - a.tall);
-  const fitted = [firstFit(pieces, room, gap), firstFit(tallestFirst, room, gap)].sort((a, b) => a.length - b.length)[0];
-  const columns = fitted.map(() => ({ pieces: [], tall: -gap }));
-  for (const piece of tallestFirst) {
-    const column = columns.reduce((best, each) => (each.tall < best.tall ? each : best));
-    if (column.tall + gap + piece.tall > room && column.pieces.length) return fitted;
-    column.pieces.push(piece);
-    column.tall += gap + piece.tall;
-  }
-  return columns.map(column => column.pieces);
-}
-
-// Each column filled to its end, a project cut wherever that falls: more fits than with whole projects.
-function poured(projects, room, gap, tallOf) {
-  const columns = [];
-  let tall = 0;
-  for (const { name, cards } of projects) {
-    let piece = null;
-    for (const card of cards) {
-      const longer = piece && { name, cards: [...piece.cards, card] }, alone = { name, cards: [card] };
-      if (piece && tall - tallOf(piece) + tallOf(longer) <= room) {
-        tall += tallOf(longer) - tallOf(piece);
-        columns.at(-1)[columns.at(-1).length - 1] = piece = longer;
-        continue;
-      }
-      piece = alone;
-      if (columns.length && tall + gap + tallOf(alone) <= room) columns.at(-1).push(alone), tall += gap + tallOf(alone);
-      else columns.push([alone]), tall = tallOf(alone);
-    }
-  }
-  return columns;
-}
+// Whether the first column takes the card: it starts in sight and enough of it shows, or its name does.
+const staysInPlace = ({ box }, list, named) => box.top >= list.top - EDGE_PX && (named || seenShare(box) >= PART_SEEN);
 
 function keep(rows) {
-  const whole = rows.filter(row => seenShare(row.box) >= WHOLE);
+  const list = $('tasks').getBoundingClientRect();
   wide.kept = [];
-  let name = false, sub = false, first = null;
-  for (const row of whole) {
+  let name = false, sub = false, first = null, last = null;
+  for (const row of rows) {
     const { node, box } = row;
-    if (node.matches('.bar-head')) name = true, first ??= box;
-    else if (node.matches('.bar-sub')) sub = true, first ??= box;
-    else {
+    if (node.matches('.bar-frames')) continue;
+    if (!node.matches('.card')) {
+      if (seenShare(box) < WHOLE) continue;
+      if (node.matches('.bar-head')) name = true;
+      else sub = true;
       first ??= box;
+    } else if (staysInPlace(row, list, name || sub)) {
+      first ??= box;
+      last = box;
       wide.kept.push({ id: node.dataset.id, name, sub });
       name = sub = false;
     }
   }
-  wide.top = first ? first.top - $('tasks').getBoundingClientRect().top : 0;
+  wide.top = first ? first.top - list.top : 0;
+  const under = parseFloat(getComputedStyle($('tasks')).paddingBottom) || 0;
+  wide.lower = last ? Math.max(0, Math.ceil(last.bottom + under - list.bottom)) : 0;
 }
 
-// What stays in the first column: the cards that were whole in sight, with only the names that were. In a window made
+// What stays in the first column: the cards that were in sight, with only the names that were. In a window made
 // shorter since, the last ones leave until the rest fits.
 function keptPieces(projects, room, gap, tallOf, leadOf) {
   const pieces = () => projects.flatMap(project => {
@@ -143,16 +100,37 @@ const firstRow = column => column.querySelector('.bar-head, .bar-sub, .card');
 // The first column's width: the narrow list's, so its cards keep theirs.
 const firstWidth = () => $('side-left').clientWidth - FRAME_PX;
 
-// The projects drawn in `bar`: the first column as it was in sight, the rest shared between as few columns as its
-// place's height allows. When the window is too narrow for them, projects are cut to
-// fill each column, then the columns get taller and the block scrolls.
+// The rows kept from the narrow list, every one on the pixel it was on.
+function drawInSight(bar, pieces, measured) {
+  const tasks = $('tasks'), column = make('div', 'bar-column in-sight');
+  column.style.width = `${firstWidth()}px`;
+  column.append(...pieces.map(groupNode));
+  bar.replaceChildren(column, measured);
+  const top = firstRow(column).getBoundingClientRect().top + tasks.scrollTop - tasks.getBoundingClientRect().top;
+  column.style.marginTop = `${wide.top - top}px`;
+  return column;
+}
+
+// Where each project of the first column stands in `bar`.
+function boxesOf(bar, column) {
+  const from = bar.getBoundingClientRect().top;
+  return [...column.children].map(group => ({
+    top: group.getBoundingClientRect().top - from,
+    cards: group.querySelector('.card').getBoundingClientRect().top - from,
+    bottom: group.getBoundingClientRect().bottom - from,
+    named: Boolean(group.querySelector('.bar-head')),
+  }));
+}
+
+// The projects drawn in `bar`, each one block in its frame: the first column as it was in sight, a project's other
+// cards beside those it shows there, then the projects it shows nothing of. When the window has no room for them all
+// the columns get taller and the block scrolls.
 export function drawColumns(bar, projects) {
-  $('session').style.height = `${placeHeight()}px`;
+  $('session').style.height = `${Math.min(placeHeight() + wide.lower, $('side-left').clientHeight)}px`;
   const listGap = parseFloat(getComputedStyle($('session')).getPropertyValue('--list-gap'));
   const measured = make('div', 'bar-column');
+  measured.style.width = `${COLUMN_PX}px`;
   bar.replaceChildren(measured);
-  bar.style.width = `${COLUMN_PX}px`;
-  const gap = parseFloat(getComputedStyle(measured).rowGap) || 0;
   const known = new Map();
   const tallOf = piece => {
     const key = JSON.stringify([piece.name, piece.under, piece.cards.map(card => card.node.dataset.id)]);
@@ -167,40 +145,33 @@ export function drawColumns(bar, projects) {
     measured.replaceChildren(groupNode(piece));
     return firstRow(measured).getBoundingClientRect().top - measured.getBoundingClientRect().top;
   };
-  const across = innerWidth - 2 * $('side-left').offsetLeft - FRAME_PX;
-  let room = Math.max(TALLER_BY_PX, columnRoom(bar));
-  const first = keptPieces(projects, keptRoom(), listGap, tallOf, leadOf);
-  const columnsIn = width => Math.max(0, Math.floor((width + COLUMN_GAP_PX) / (COLUMN_PX + COLUMN_GAP_PX)));
-  const most = first.length ? 1 + columnsIn(across - firstWidth() - COLUMN_GAP_PX) : columnsIn(across);
+  const room = Math.max(TALLER_BY_PX, columnRoom(bar));
+  let first = keptPieces(projects, keptRoom(), listGap, tallOf, leadOf);
   const stays = new Set(first.flatMap(piece => piece.cards));
-  const others = projects.map(({ name, cards }) => ({ name, cards: cards.filter(card => !stays.has(card)) })).filter(piece => piece.cards.length);
-  const free = Math.max(1, most - (first.length ? 1 : 0));
-  const pack = () => {
-    const pieces = others.flatMap(project => cut(project, room, tallOf)).map((piece, at) => ({ ...piece, at, tall: tallOf(piece) }));
-    const columns = evenly(pieces, room, gap);
-    if (columns.length > free) return poured(others, room, gap, tallOf);
-    for (const column of columns) column.sort((a, b) => a.at - b.at);
-    return columns.sort((a, b) => a[0].at - b[0].at);
-  };
-  let columns = pack();
-  while (columns.length > free) {
-    room += TALLER_BY_PX;
-    columns = pack();
-  }
+  const rest = projects.map(({ name, cards }) => ({ name, cards: cards.filter(card => !stays.has(card)), shownAt: first.findIndex(piece => cards.includes(piece.cards[0])) })).filter(project => project.cards.length);
+  const across = innerWidth - 2 * $('side-left').offsetLeft - FRAME_PX;
+  const columnsIn = width => Math.max(0, Math.floor((width + COLUMN_GAP_PX) / (COLUMN_PX + COLUMN_GAP_PX)));
+  const start = first.length ? firstWidth() + COLUMN_GAP_PX : 0;
+  const free = columnsIn(across - start);
   // A window one column wide lists them under those in sight.
-  const all = !first.length ? columns : most === 1 ? [[...first, ...columns.flat()]] : [first, ...columns];
-  bar.replaceChildren(...all.map(pieces => {
-    const column = make('div', 'bar-column');
-    column.append(...pieces.map(groupNode));
-    return column;
+  const stacked = first.length && !free;
+  if (stacked) first = [...first, ...rest];
+  const column = first.length ? drawInSight(bar, first, measured) : null;
+  const shown = column ? boxesOf(bar, column) : [];
+  const blocks = stacked ? [] : placeBlocks(rest, shown, { free: Math.max(1, free), room, tallOf, tallerBy: TALLER_BY_PX });
+  const leftOf = at => start + at * (COLUMN_PX + COLUMN_GAP_PX);
+  const nodes = blocks.flatMap(block => block.parts.map((part, at) => {
+    const node = make('div', 'bar-column');
+    Object.assign(node.style, { left: `${leftOf(block.column + at)}px`, top: `${block.top + part.down}px`, width: `${COLUMN_PX}px` });
+    node.append(groupNode(part));
+    return node;
   }));
-  if (!first.length) return;
-  const column = bar.firstElementChild, tasks = $('tasks');
-  column.classList.add('in-sight');
-  column.style.width = `${firstWidth()}px`;
-  // Every row on the pixel it was on.
-  const top = firstRow(column).getBoundingClientRect().top + tasks.scrollTop - tasks.getBoundingClientRect().top;
-  column.style.marginTop = `${wide.top - top}px`;
+  const last = Math.max(-1, ...blocks.map(block => block.column + block.parts.length - 1));
+  wide.across = last < 0 ? firstWidth() : leftOf(last) + COLUMN_PX;
+  const bottom = Math.max(0, ...[...shown, ...blocks].map(each => each.bottom));
+  const frames = drawFrames(shown, blocks, { width: wide.across, height: bottom, firstWidth: firstWidth(), leftOf, columnWidth: COLUMN_PX });
+  bar.style.height = `${bottom}px`;
+  bar.replaceChildren(...(column ? [column] : []), ...nodes, frames);
 }
 
 const sizeOf = node => ({ width: `${node.offsetWidth}px`, height: `${node.offsetHeight}px` });
@@ -208,9 +179,7 @@ const sizeOf = node => ({ width: `${node.offsetWidth}px`, height: `${node.offset
 // As wide as its columns, never less than its place.
 export function fitWide() {
   if (!wide.open) return;
-  const columns = [...$('tasks').querySelector('.bar').children];
-  const wanted = columns.reduce((sum, column) => sum + COLUMN_GAP_PX + (column.matches('.in-sight') ? firstWidth() : COLUMN_PX), FRAME_PX - COLUMN_GAP_PX);
-  const width = Math.max($('side-left').clientWidth, wanted);
+  const width = Math.max($('side-left').clientWidth, wide.across + FRAME_PX);
   $('tasks').querySelector('.bar').style.width = `${width - FRAME_PX}px`;
   $('session').style.width = `${width}px`;
 }
@@ -258,8 +227,7 @@ export function showSessions(open, redraw) {
     return;
   }
   const bar = tasks.querySelector('.bar');
-  for (const node of [panel, bar]) node.style.removeProperty('width');
-  panel.style.removeProperty('height');
+  for (const node of [panel, bar]) for (const side of ['width', 'height']) node.style.removeProperty(side);
   redraw();
   tasks.scrollTop = wide.scroll;
   const size = sizeOf(panel), to = { ...size, ...look() };

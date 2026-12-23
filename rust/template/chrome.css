@@ -349,10 +349,12 @@ footer .glide .pg-bar { width: calc(var(--value, 0) * 1%); transform: none; back
 #session:is([data-wide], [data-closing]) { position: absolute; z-index: 1; top: 0; left: 0; flex: none; overflow: hidden; background: color-mix(in srgb, var(--box-fill), black 4%);
   box-shadow: 0 24px 64px rgb(0 0 0 / .28), 0 6px 18px rgb(0 0 0 / .14); }
 #session:is([data-wide], [data-closing]) + #models { margin-top: auto; }
-#session[data-wide] .bar { flex: none; flex-direction: row; align-items: flex-start; gap: 14px; }
-#session[data-wide] .bar-column { display: flex; flex: 1 1 0; flex-direction: column; gap: 14px; min-width: 0; }
+#session[data-wide] .bar { isolation: isolate; flex: none; flex-direction: row; align-items: flex-start; }
+#session[data-wide] .bar-column { position: absolute; display: flex; flex-direction: column; min-width: 0; }
 /* The rows already in sight, spaced as in the narrow list. */
-#session[data-wide] .bar-column.in-sight { flex: none; gap: var(--list-gap); }
+#session[data-wide] .bar-column.in-sight { position: static; flex: none; gap: var(--list-gap); }
+/* Each project's block (session-blocks.js), behind its cards. */
+#session .bar-frames { position: absolute; z-index: -1; top: 0; left: 0; overflow: visible; pointer-events: none; fill: rgb(0 0 0 / .035); stroke: rgb(0 0 0 / .14); }
 /* The rows fading out (column-flow.js), cut at the title and at the block's bottom. */
 #tasks .bar-leaving { position: absolute; left: 0; right: 0; overflow: hidden; }
 /* The right column: Tasks over Todos, each half of it. */

@@ -20,12 +20,15 @@ export function seenShare(box) {
 // Every row where it stands on screen now: its key, its column and its box.
 export function readRows() {
   const bar = $('tasks').querySelector('.bar'), columns = [...bar.querySelectorAll('.bar-column')];
-  return [...bar.querySelectorAll('.bar-head, .bar-sub, .card')].map(node => {
+  // The frames first, so the rows fade over them.
+  const frames = [...bar.querySelectorAll('.bar-frames')].map(node => ({ node, key: 'frames', column: 1, box: node.getBoundingClientRect(), shown: true }));
+  const rows = [...bar.querySelectorAll('.bar-head, .bar-sub, .card')].map(node => {
     const project = node.closest('.bar-group').querySelector('.bar-head')?.textContent ?? '';
     const key = node.dataset.id ?? JSON.stringify([project, node.matches('.bar-sub') ? node.textContent : null]);
     const box = node.getBoundingClientRect();
     return { node, key, column: Math.max(0, columns.indexOf(node.closest('.bar-column'))), box, shown: seenShare(box) > 0 };
   });
+  return [...frames, ...rows];
 }
 
 function stopFlow() {

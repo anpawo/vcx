@@ -1064,10 +1064,11 @@ fn closes_the_sessions_on_any_key_and_when_the_pointer_leaves_them(page: &Page) 
     same(&typed, json!(true), "the letter still reaches what has the focus")
 }
 
-fn packs_the_projects_in_the_fewest_columns_and_only_grows_sideways(page: &Page) -> Result<(), String> {
+fn packs_each_project_whole_in_one_framed_block(page: &Page) -> Result<(), String> {
     const SIZE: &str = "(box => [box.offsetWidth, box.offsetHeight])(document.getElementById('session'))";
     const FITS: &str = "(tasks => tasks.scrollHeight <= tasks.clientHeight)(document.getElementById('tasks'))";
-    const COLUMNS: &str = "[...document.querySelectorAll('#tasks .bar-column')].map(column => [...column.querySelectorAll('.bar-group')].map(group => (group.querySelector('.bar-head')?.textContent ?? '') + group.querySelectorAll('.card').length))";
+    const COLUMNS: &str = "Object.values(Object.groupBy([...document.querySelectorAll('#tasks .bar-column')], column => 'x' + Math.round(column.getBoundingClientRect().left))).map(column => column.toSorted((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).flatMap(node => [...node.querySelectorAll('.bar-group')]).map(group => (group.querySelector('.bar-head')?.textContent ?? '') + group.querySelectorAll('.card').length))";
+    const WHOLE: &str = "(list => [...document.querySelectorAll('#tasks .bar-column:first-child .card')].every(card => card.getBoundingClientRect().bottom <= list.bottom))(document.getElementById('tasks').getBoundingClientRect())";
     let entries = |sizes: &[(&str, usize)]| json!({"type": "tasks", "entries": sizes.iter().flat_map(|(group, count)| (0..*count).map(move |at|
         json!({"id": format!("{group}{at}"), "group": format!("/Users/demo/self/{group}"), "task": format!("{group} {at}"), "state": "ready", "current": false}))).collect::<Vec<_>>()});
     page.show(&demo()?)?;
@@ -1076,6 +1077,7 @@ fn packs_the_projects_in_the_fewest_columns_and_only_grows_sideways(page: &Page)
 
     page.eval(TOGGLE)?;
     let (open, columns, fits) = (page.eval(SIZE)?, page.eval(COLUMNS)?, page.eval(FITS)?);
+    let (whole, frames) = (page.eval(WHOLE)?, page.eval("document.querySelectorAll('#tasks .bar-frames path').length")?);
     page.deliver(entries(&[("long", 17)]))?;
     let (long, long_fits) = (page.eval(COLUMNS)?, page.eval(FITS)?);
     page.deliver(entries(&[("a", 40), ("b", 40)]))?;
@@ -1087,19 +1089,39 @@ fn packs_the_projects_in_the_fewest_columns_and_only_grows_sideways(page: &Page)
     let mine = page.eval("[...document.querySelectorAll('#tasks .bar-column')][0].querySelector('.card').dataset.id")?;
     page.eval(TOGGLE)?;
 
-    same(&open[1], before[1].clone(), "the height once open")?;
-    same(&height[1], before[1].clone(), "the height with more than the window holds")?;
-    same(&columns, json!([["a3", "b1"], ["b5"], ["c3", "f1"], ["d2", "e1"]]), "the projects by column")?;
+    const CARD_AND_GAPS_PX: i64 = 50;
+    let lower = open[1].as_i64().zip(before[1].as_i64()).map(|(open, before)| open - before);
+    check(lower.is_some_and(|px| (0..=CARD_AND_GAPS_PX).contains(&px)), format!("open it is {open}, first {before}"))?;
+    same(&json!([whole, frames]), json!([true, 6]), "the first column's cards whole, and a frame by project")?;
+    same(&height[1], open[1].clone(), "the height with more than the window holds")?;
+    same(&columns, json!([["a3", "b2"], ["e1", "4"], ["c3", "d2"], ["f1"]]), "the projects by column")?;
     same(&json!([listed_first, mine]), json!([[["mine2", "other1"], ["new2"]], "mine1"]), "the projects and the session already listed, then the new ones")?;
     same(&json!([fits, long_fits, crowded, inside]), json!([true, true, false, true]), "what fits without scrolling, and the window's edge")?;
     check(open[0].as_i64() > before[0].as_i64(), format!("open it is {open}, first {before}"))?;
     check(long.as_array().is_some_and(|all| all.len() > 1), format!("a long project is in {long}"))
 }
 
+fn grows_a_project_shown_in_part_to_the_right_then_up_in_one_frame(page: &Page) -> Result<(), String> {
+    page.show(&demo()?)?;
+    let entry = |id: &str, group: &str, elsewhere: bool| json!({"id": id, "group": format!("/Users/demo/self/{group}"), "task": id, "state": "ready", "current": false, "elsewhere": elsewhere});
+    page.deliver(json!({"type": "tasks", "entries": [entry("a0", "a", false), entry("b0", "b", false), entry("b1", "b", true), entry("b2", "b", true), entry("b3", "b", true), entry("c0", "c", true)]}))?;
+
+    page.eval(TOGGLE)?;
+    let boxes = page.eval("Object.fromEntries([...document.querySelectorAll('#tasks .card')].map(card => { const { left, top } = card.getBoundingClientRect(); return [card.dataset.id, [left, top].map(Math.round)]; }))")?;
+    let names = page.eval("[...document.querySelectorAll('#tasks .bar-head')].map(head => head.textContent).toSorted()")?;
+    let frames = page.eval("document.querySelectorAll('#tasks .bar-frames path').length")?;
+    page.eval(TOGGLE)?;
+
+    let at = |id: &str, axis: usize| boxes[id][axis].as_i64().unwrap_or_default();
+    check(["b1", "b2", "b3"].iter().all(|id| at(id, 0) == at("b1", 0)) && at("b1", 0) > at("b0", 0), format!("b's other cards are not in one column to its right: {boxes}"))?;
+    check(at("b3", 1) == at("b0", 1) && at("b1", 1) < at("b2", 1) && at("b2", 1) < at("b0", 1), format!("b's other cards do not go up from its own: {boxes}"))?;
+    same(&json!([names, frames]), json!([["a", "b", "c"], 3]), "each project named once, in one frame")
+}
+
 fn keeps_the_rows_in_sight_in_the_first_column_and_fades_the_others(page: &Page) -> Result<(), String> {
-    const IN_SIGHT: &str = "(list => [...document.querySelectorAll('#tasks .card')].filter(card => { const box = card.getBoundingClientRect(); return box.top >= list.top && box.bottom <= list.bottom; }).map(card => card.dataset.id))(document.getElementById('tasks').getBoundingClientRect())";
+    const IN_SIGHT: &str = "(list => [...document.querySelectorAll('#tasks .card')].filter(card => { const box = card.getBoundingClientRect(); return box.top >= list.top && list.bottom - box.top > box.height / 5; }).map(card => card.dataset.id))(document.getElementById('tasks').getBoundingClientRect())";
     const FIRST: &str = "[...document.querySelector('#tasks .bar-column').querySelectorAll('.card')].map(card => card.dataset.id)";
-    const PLACES: &str = "(list => [...document.querySelectorAll('#tasks :is(.bar-column:first-child, .bar > .bar-group) .card')].map(card => card.getBoundingClientRect()).filter(box => box.top >= list.top && box.bottom <= list.bottom).map(box => [box.left, box.top, box.width].map(Math.round)))(document.getElementById('tasks').getBoundingClientRect())";
+    const PLACES: &str = "(list => [...document.querySelectorAll('#tasks :is(.bar-column:first-child, .bar > .bar-group) .card')].map(card => card.getBoundingClientRect()).filter(box => box.top >= list.top && list.bottom - box.top > box.height / 5).map(box => [box.left, box.top, box.width].map(Math.round)))(document.getElementById('tasks').getBoundingClientRect())";
     const LARGEST_MOVE: &str = "Math.max(0, ...[...document.querySelectorAll('#tasks :is(.card, .bar-head)')].flatMap(node => node.getAnimations()).map(motion => Math.abs(parseFloat(/translateY\\((.*)px/.exec(motion.effect.getKeyframes()[0].transform)?.[1] ?? 0))))";
     const LEFT_OVER: &str = "[document.querySelectorAll('.bar-leaving').length, document.querySelector('#tasks .bar').getAttribute('style') || '', document.getElementById('session').getAttribute('style') || '', document.getElementById('tasks').scrollTop]";
     page.show(&demo()?)?;
@@ -2147,7 +2169,7 @@ fn an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waitin
     ]), "the waiting answer keeps its ending alone and the Done said with a task open gives way to the task's question")
 }
 
-const TESTS: [(&str, Test); 115] = [
+const TESTS: [(&str, Test); 116] = [
     ("a removed task leaves the panel and a later update brings it back", a_removed_task_leaves_the_panel_and_a_later_update_brings_it_back),
     ("an open task's question follows an answer that asks nothing and never a waiting band", an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waiting_band),
     ("shows research steps and updates them in the right sidebar", shows_research_steps_and_updates_them_in_the_right_sidebar),
@@ -2214,7 +2236,8 @@ const TESTS: [(&str, Test); 115] = [
     ("draws how full the memory and the disk are under the models", draws_how_full_the_memory_and_the_disk_are_under_the_models),
     ("opens the sessions on two taps of ⌘ and never on two quick menu shortcuts", opens_the_sessions_on_two_taps_of_command_and_never_on_two_quick_menu_shortcuts),
     ("closes the sessions on any key and when the pointer leaves them", closes_the_sessions_on_any_key_and_when_the_pointer_leaves_them),
-    ("packs the projects in the fewest columns and only grows sideways", packs_the_projects_in_the_fewest_columns_and_only_grows_sideways),
+    ("packs each project whole in one framed block", packs_each_project_whole_in_one_framed_block),
+    ("grows a project shown in part to the right then up in one frame", grows_a_project_shown_in_part_to_the_right_then_up_in_one_frame),
     ("keeps the last card in place when a project's name is at the list's top edge", keeps_the_last_card_in_place_when_a_projects_name_is_at_the_lists_top_edge),
     ("keeps the rows in sight in the first column and fades the others", keeps_the_rows_in_sight_in_the_first_column_and_fades_the_others),
     ("spreads the sessions of every desktop in columns until one is chosen", spreads_the_sessions_of_every_desktop_in_columns_until_one_is_chosen),

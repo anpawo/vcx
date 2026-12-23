@@ -2,7 +2,7 @@
 
 Vibe Code X: a native macOS window for Claude Code, Codex and Qwen sessions, one window per session.
 
-![A prompt typed into an empty Vibe Code X window and sent with ↵: it flies into the chat, Claude's actions fold into one block that counts them as they run, a question card asks which button style to use and 1 picks the first option, then the answer comes back with its green summary, the orange Done line and the blue Next line; / opens the command palette, /model lists Claude, Codex and Qwen, and esc closes it](docs/demo.gif)
+![A prompt typed into an empty Vibe Code X window, between the sessions of every project, the accounts' usage and the machine's memory on the left and the session's tasks and the project's todos on the right. Sent with ↵, it flies into the chat; the status line counts Claude's actions as they run and the tasks appear; a question card asks how big reports should arrive and 1 picks the first option; the answer comes back with its green summary, a table and the blue Next line; /model lists every provider, then Claude's models, and esc closes it](docs/demo.gif)
 
 `vcx` in a terminal opens a window on the current folder; `vcx --resume` picks a past conversation back up. Each
 window drives the agent's own CLI (`claude -p` in stream-json, `codex app-server`, `agy acp`), so its hooks, skills, MCP servers
@@ -41,3 +41,5 @@ only that one:
 In `rust/`, `cargo test --workspace` drives the app, its pages and its workers in windows that are never shown, on
 made-up agents; `cargo test -p vcx-bundle -- --ignored` upgrades each part of an install in a
 scratch folder.
+
+`cargo run -p vcx-shell --example demo -- <empty folder>` draws the GIF above the same way, frame by frame.

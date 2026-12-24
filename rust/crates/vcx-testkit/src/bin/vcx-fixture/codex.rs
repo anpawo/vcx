@@ -6,7 +6,8 @@
 //! A prompt holding `fixture:hold` starts a turn that stays open until `turn/interrupt`; one holding `fixture:approve`
 //! also asks for a command approval and ends once it is answered, accepted or declined. `fixture:limit` fails the turn
 //! on the plan's usage limit unless the prompt carries the context VCX hands a fallback account; `fixture:ratelimit` fails
-//! it on a server rate limit; `fixture:crash` writes an error to stderr and exits. `fixture:pending:<absolute path>` leaves
+//! it on a server rate limit; `fixture:signedout` on a missing login as many times as the `signed-out` file says;
+//! `fixture:crash` writes an error to stderr and exits. `fixture:pending:<absolute path>` leaves
 //! the turn/start request unanswered until a file exists at that path, then answers it and runs the turn as usual;
 //! `fixture:heavy:<MiB>` answers with an agentMessage that many mebibytes long. `fixture:dropped` fails the turn as a
 //! dropped connection does; `fixture:apiretry` holds the turn as `fixture:hold` does after announcing an API retry.

@@ -1,6 +1,6 @@
 //! What the agent sends: its events and its requests, and how a turn ends.
 
-use super::{Effect, Interrupt, OWN_ROW_ITEMS, Object, Permission, RECONNECTING, RESTORED_DRAFT_LEAP, Session, grouped, new_id, text};
+use super::{Effect, Interrupt, OWN_ROW_ITEMS, Object, Permission, RECONNECTING, RESTORED_DRAFT_LEAP, Session, Unanswered, grouped, new_id, text};
 use crate::{draft, question};
 use serde_json::{Value, json};
 use vcx_agents::protocol::usage_limit;
@@ -163,6 +163,7 @@ impl Session {
         let restarting = std::mem::take(&mut self.retry_stopped) && interrupted;
         self.retry_attempt = None;
         self.resume_when_back = false;
+        let unanswered = if !interrupted && turn.is_some_and(crate::fallback::signed_out) { self.unanswered() } else { None };
         effects.extend(self.turn_completed(status, error, restarting));
         effects.extend(self.edited_elsewhere());
         if *status == TurnStatus::Completed && error.is_none() && let Some(prompt) = self.done_check() {
@@ -173,6 +174,8 @@ impl Session {
         }
         if !self.needs_attention {
             self.auto_resumes = 0;
+        } else if let Some(unanswered) = unanswered {
+            effects.push(Effect::SignedOut(unanswered));
         } else if !interrupted && turn.is_some_and(crate::fallback::rate_limited) {
             effects.push(Effect::RateLimited);
         } else if !interrupted && self.auto_resumes < crate::fallback::NETWORK_RESUMES && turn.is_some_and(crate::fallback::network_dropped) {
@@ -180,6 +183,13 @@ impl Session {
             effects.push(Effect::Offline("a dropped connection"));
         }
         effects
+    }
+
+    /// The running turn's message; once the turn has acted, a word to go on, as the message again would act twice.
+    fn unanswered(&self) -> Option<Unanswered> {
+        let (text, images) = self.pending_input.clone()?;
+        let acted = self.rows.iter().rev().take_while(|row| row.kind != "user").any(|row| row.kind == "activity");
+        Some(if acted { Unanswered { text: crate::fallback::KEEP_GOING_SIGNED_IN.into(), images: Vec::new(), retry: false } } else { Unanswered { text, images, retry: true } })
     }
 
     /// The tokens of the conversation, and of its last request against the window.
@@ -256,6 +266,13 @@ impl Session {
         }
         .into();
         self.sending_now.take().filter(|_| interrupted).map(Effect::ContinueWith)
+    }
+
+    /// Puts a message no agent took back into the composer, before what is written there.
+    pub fn put_back(&mut self, text: &str, images: &[String]) {
+        let content: Vec<Value> = std::iter::once(json!({"type": "text", "text": text})).chain(images.iter().map(|path| json!({"type": "localImage", "path": path}))).collect();
+        let restored = draft::withdrawn(&content, &self.draft);
+        self.set_draft(restored, self.draft_generation + RESTORED_DRAFT_LEAP);
     }
 
     /// Escape before the agent showed anything takes the prompt back into the composer, as Claude Code does.

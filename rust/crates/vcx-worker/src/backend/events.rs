@@ -75,6 +75,7 @@ impl SessionBackend {
                 Effect::RateLimited => {
                     self.detach(Rc::clone(self).retry_rate_limit());
                 }
+                Effect::SignedOut(unanswered) => self.detach(Rc::clone(self).signed_out(unanswered)),
                 Effect::Crashed(params) => {
                     self.detach(Rc::clone(self).restart_after_crash(params));
                 }

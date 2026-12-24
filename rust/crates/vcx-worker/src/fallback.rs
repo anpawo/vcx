@@ -13,6 +13,7 @@ pub const LIMIT_PAUSE: f64 = 300.0;
 pub const RATE_LIMIT_RETRIES: [u64; 3] = [10, 30, 60];
 pub const KEEP_GOING: &str = "Keep going: the request was rate limited. Retry the step that failed and continue.";
 pub const KEEP_GOING_DROPPED: &str = "Keep going: the connection dropped. Retry the step that failed and continue.";
+pub const KEEP_GOING_SIGNED_IN: &str = "Keep going: the login was lost and is back. Retry the step that failed and continue.";
 /// Turns the network killed that continue on their own before the user decides: past that, it is not the network.
 pub const NETWORK_RESUMES: usize = 3;
 /// What an error says when the network killed the turn, matched without case.
@@ -55,6 +56,11 @@ pub fn rate_limited(turn: &Object) -> bool {
     }
     let message = error.get("message").and_then(Value::as_str).unwrap_or_default().to_lowercase();
     names_rate_limit(&message) || names_status(&message, RATE_LIMIT_STATUS)
+}
+
+/// A failed turn whose agent holds no login.
+pub fn signed_out(turn: &Object) -> bool {
+    turn.get("error").is_some_and(|error| error["signedOut"] == true)
 }
 
 /// A failed turn the network killed (a Wi-Fi drop, a reset connection), which continues once the network is back.

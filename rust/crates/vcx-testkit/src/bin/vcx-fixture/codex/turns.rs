@@ -20,6 +20,9 @@ const CRASH: &str = "fixture:crash";
 const DROPPED: &str = "fixture:dropped";
 const LIMIT: &str = "fixture:limit";
 const RATE_LIMIT: &str = "fixture:ratelimit";
+const SIGNED_OUT: &str = "fixture:signedout";
+/// How many more agents find no login, in the worker's runtime folder.
+const SIGNED_OUT_FLAG: &str = "signed-out";
 const END: &str = "fixture:end";
 const HEAVY: &str = "fixture:heavy:";
 const EDIT: &str = "fixture:edit:";
@@ -85,11 +88,22 @@ fn failure(parameters: &Value) -> Option<Failure> {
         error(json!({"message": "stream disconnected before completion: error sending request"}))
     } else if words.contains(LIMIT) && !handed_off {
         error(json!({"message": "You've hit your usage limit.", "codexErrorInfo": "usageLimitExceeded"}))
+    } else if words.contains(SIGNED_OUT) && signed_out() {
+        error(json!({"message": "Not logged in · Please run /login", "signedOut": true}))
     } else if words.contains(RATE_LIMIT) {
         error(json!({"message": "exceeded retry limit, last status: 429 Too Many Requests"}))
     } else {
         None
     }
+}
+
+fn signed_out() -> bool {
+    let Some(file) = std::env::var_os("VCX_RUNTIME_HOME").map(|runtime| Path::new(&runtime).join(SIGNED_OUT_FLAG)) else { return false };
+    let left: usize = fs::read_to_string(&file).ok().and_then(|left| left.trim().parse().ok()).unwrap_or(0);
+    if left > 0 {
+        fs::write(&file, (left - 1).to_string()).unwrap();
+    }
+    left > 0
 }
 
 fn fail(thread: &str, turn: &str, failure: Failure) {

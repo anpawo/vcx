@@ -8,7 +8,7 @@ use common::{Ollama, answers};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use vcx_conformance::Target;
-use vcx_conformance::peer::{Held, answered, prompt, user_rows};
+use vcx_conformance::peer::{Held, Peer, answered, prompt, request_for, user_rows};
 use vcx_model::SessionState;
 use vcx_testkit::{RustWorker, fake, replay};
 
@@ -224,4 +224,46 @@ fn opens_a_window_moved_to_a_login_on_the_model_set_for_that_login() {
 
     let settings: Value = serde_json::from_str(&std::fs::read_to_string(worker.directory.join("config/settings.json")).unwrap()).unwrap();
     assert_eq!(settings["accounts"][0]["model"], "fixture-model", "{settings}");
+}
+
+fn signed_out(worker: &RustWorker, times: usize) {
+    std::fs::write(worker.directory.join(vcx_testkit::RUNTIME).join("signed-out"), times.to_string()).unwrap();
+}
+
+#[test]
+fn restarts_an_agent_that_lost_its_login_and_sends_the_message_again() {
+    let worker = codex("signed-out-once", json!({}));
+    let mut held = held(&worker);
+    signed_out(&worker, 1);
+
+    send(&mut held, "fixture:signedout");
+    held.follow(answered);
+
+    let state = held.replica.state().unwrap();
+    assert!(notices(state).iter().any(|notice| notice.starts_with("Codex had lost its login")), "{:?}", notices(state));
+    assert_eq!(user_rows(state), 1, "the message is sent again, not shown twice");
+    assert!(!vcx_testkit::has_exited(&worker.directory));
+}
+
+#[test]
+fn stops_trying_when_a_new_worker_is_logged_out_too() {
+    let mut worker = codex("signed-out-always", json!({}));
+    let mut first = held(&worker);
+    let id = first.id().to_owned();
+    signed_out(&worker, 9);
+    send(&mut first, "fixture:signedout");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !vcx_testkit::has_exited(&worker.directory) {
+        assert!(std::time::Instant::now() < deadline, "the worker stayed after its second agent was logged out");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    drop(first);
+
+    worker.restart_after_kill();
+    let target = Target { socket: worker.socket.clone(), directory: worker.directory.clone(), pid: worker.pid() };
+    let mut second = Held::attach(Peer::greeted(&target), &request_for(&target, &id));
+    second.follow(noticed("still says it is logged out after a restart"));
+
+    let left = std::fs::read_to_string(worker.directory.join(vcx_testkit::RUNTIME).join("signed-out")).unwrap();
+    assert_eq!(left, "6", "one try per agent: the first, its restart, the new worker's");
 }

@@ -162,6 +162,8 @@ impl SessionBackend {
             pending_command: RefCell::new(text("pendingCommand")),
             account_choice: RefCell::new(text("accountChoice")),
             last_crash: Cell::new(state["lastCrash"].as_f64()),
+            login_repair: Cell::new(None),
+            unanswered: RefCell::default(),
             pending_activation: RefCell::new(pending_of(&state["pendingActivation"])),
             detached: Cell::new(0),
             // Claude's usage, read once per agent, is not read again for the same agent.

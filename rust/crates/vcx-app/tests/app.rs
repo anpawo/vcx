@@ -729,6 +729,22 @@ fn gives_an_open_window_a_new_worker_when_its_worker_dies() {
     run.wait_for(|report| windows(report).len() == 1 && drew_turns(&windows(report)[0], 1));
 }
 
+#[test]
+fn answers_in_a_new_worker_when_a_restarted_agent_is_still_logged_out() {
+    let mut run = Run::new("signedout");
+    let folder = run.folder("signedout");
+    run.start(&["--cwd", folder.to_str().unwrap()]);
+    let opened = run.wait_for(|report| windows(report).len() == 1 && windows(report)[0]["threadId"].is_string());
+    let old = run.worker_pids();
+    fs::write(run.root.join("state/runtime/signed-out"), "2").unwrap();
+
+    let sent = run.cli(&["--send", windows(&opened)[0]["sessionId"].as_str().unwrap(), "fixture:signedout"]);
+
+    assert!(sent.status.success(), "{}", String::from_utf8_lossy(&sent.stderr));
+    run.wait_for(|report| windows(report).len() == 1 && kinds(&windows(report)[0]).contains(&"assistant") && windows(report)[0]["idle"] == true);
+    assert!(run.worker_pids().iter().all(|pid| !old.contains(pid)), "the window kept its worker");
+}
+
 /// A window whose worker is gone: the new worker runs in the state folder the window list names, not in the app's own,
 /// so the conversation comes back, there again at the next launch.
 #[test]

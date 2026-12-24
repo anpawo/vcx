@@ -49,6 +49,15 @@ pub struct Permission {
     pub params: Object,
 }
 
+/// The message of a turn the agent refused for want of a login.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Unanswered {
+    pub text: String,
+    pub images: Vec<String>,
+    /// It is the message already shown in the chat, not one that has the agent go on.
+    pub retry: bool,
+}
+
 /// What the session asks of its driver after an event.
 #[derive(Debug, PartialEq)]
 pub enum Effect {
@@ -60,6 +69,8 @@ pub enum Effect {
     Limit(Object),
     /// A server rate limit failed the turn: the same account retries it after a wait.
     RateLimited,
+    /// The agent holds no login: another one takes this message.
+    SignedOut(Unanswered),
     /// The agent stopped on its own (why, its last error line, its log): it is restarted on its conversation.
     Crashed(Object),
     /// Claude could not find the conversation it was asked to resume: a new one takes the recent messages.

@@ -151,6 +151,25 @@ fn keeps_the_turn_open_through_the_empty_result_a_resumed_claude_gives_a_stopped
 }
 
 #[test]
+fn reports_a_turn_claude_failed_for_want_of_a_login_without_showing_its_text_as_an_answer() {
+    let mut stream = ClaudeStream::new(PROJECT, "ask", claude_paths());
+    let prompt = json!([{"type": "text", "text": "hi"}]).as_array().unwrap().clone();
+    let (_, mut effects) = stream.prompt("A", prompt, false);
+
+    for message in [
+        json!({"type": "assistant", "message": {"id": "m1", "model": "<synthetic>", "role": "assistant", "content": [{"type": "text", "text": "Not logged in · Please run /login"}]}, "error": "authentication_failed", "is_api_error_message": true, "api_error": "no_credential"}),
+        json!({"type": "result", "subtype": "success", "is_error": true, "result": "Not logged in · Please run /login", "terminal_reason": "api_error", "user_message_uuids": ["A"], "queued_turn_count": 0}),
+    ] {
+        effects.extend(stream.receive(message.as_object().unwrap()));
+    }
+
+    let sent: Vec<_> = effects.into_iter().filter_map(|effect| if let Effect::Event(event) = effect { Some(event) } else { None }).collect();
+    let ended = sent.iter().find(|event| event["method"] == "turn/completed").expect("the turn ends");
+    assert_eq!(ended["params"]["turn"]["error"]["signedOut"], true, "{ended:?}");
+    assert!(!sent.iter().any(|event| event["params"]["item"]["type"] == "agentMessage"), "{sent:?}");
+}
+
+#[test]
 fn marks_a_message_as_a_thought_once_a_tool_call_starts_after_it() {
     let line = |value: serde_json::Value| value.as_object().unwrap().clone();
     let stream_event = |event: serde_json::Value| line(json!({"type": "stream_event", "event": event}));

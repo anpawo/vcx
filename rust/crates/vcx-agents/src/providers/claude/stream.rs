@@ -118,6 +118,8 @@ pub struct ClaudeStream {
     last_answer: String,
     limit: Option<Value>,
     rate_limited: bool,
+    /// Claude found no login it could use, whether or not the account has one.
+    signed_out: bool,
     retrying: bool,
     background_tasks: usize,
     /// The live background tasks as Fleet shows them; Claude's list has no start time, so each keeps when it was first listed.
@@ -159,6 +161,7 @@ impl ClaudeStream {
             last_answer: String::new(),
             limit: None,
             rate_limited: false,
+            signed_out: false,
             retrying: false,
             background_tasks: 0,
             background_list: Vec::new(),
@@ -179,6 +182,7 @@ impl ClaudeStream {
         self.last_answer.clear();
         self.limit = None;
         self.rate_limited = false;
+        self.signed_out = false;
         self.tools.clear();
         self.blocks.clear();
         self.pending_users.clear();
@@ -499,6 +503,10 @@ impl ClaudeStream {
             }
             return;
         }
+        if text(message, "error") == Some("authentication_failed") {
+            self.signed_out = true;
+            return;
+        }
         let body = obj(message.get("message"));
         let id = text(&body, "id").map_or_else(new_id, str::to_owned);
         if let Some(usage) = body.get("usage").and_then(Value::as_object) {
@@ -742,7 +750,7 @@ impl ClaudeStream {
         let mut turn = object(json!({"id": self.turn, "status": if self.stopped { "interrupted" } else { "completed" }}));
         if failed {
             let reason = text(message, "result").unwrap_or("Claude did not finish the turn.");
-            turn.insert("error".into(), json!({"message": reason, "rateLimited": self.rate_limited}));
+            turn.insert("error".into(), json!({"message": reason, "rateLimited": self.rate_limited, "signedOut": self.signed_out}));
         }
         out.push(self.event("turn/completed", object(json!({"turn": turn}))));
     }

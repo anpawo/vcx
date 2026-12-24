@@ -9,6 +9,7 @@ pub(crate) mod commands;
 mod events;
 mod launch;
 mod limits;
+mod login;
 mod records;
 mod recovery;
 mod refresh;
@@ -20,7 +21,7 @@ use crate::fleet;
 use crate::checkpoint::Store;
 use crate::connectivity::Connectivity;
 use crate::server::{Action, Backend};
-use crate::session::Session;
+use crate::session::{Session, Unanswered};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -55,6 +56,8 @@ pub struct Config {
     /// The process's watch on the network, which every session of it hears.
     pub connectivity: Rc<Connectivity>,
     pub cleanup: crate::cleanup::Cleanup,
+    /// Told when this worker must end for its window to start another.
+    pub leave: Rc<tokio::sync::Notify>,
     /// Where saved conversations keep their native history, and for a test worker whether they keep any.
     pub native: crate::archive::Native,
     /// Where each agent's provider version is read, for the archive to prune only the history of a verified one.
@@ -94,6 +97,10 @@ pub struct SessionBackend {
     account_choice: RefCell<Option<String>>,
     /// When the agent last stopped on its own, in seconds since 1970.
     last_crash: Cell<Option<f64>>,
+    /// When a lost login was last repaired, in seconds since 1970, and how.
+    login_repair: Cell<Option<(f64, login::Repair)>>,
+    /// The message the next worker sends, once this one leaves over a lost login.
+    unanswered: RefCell<Option<Unanswered>>,
     /// The account and thread a connection failed to open, which `/reconnect` and the network coming back try again.
     pending_activation: RefCell<Option<(Account, Option<String>)>>,
     /// Work `apply` started on its own (a stop, a fallback, a retry) and that has not ended: an exec would lose it.
@@ -167,6 +174,8 @@ impl SessionBackend {
             pending_command: RefCell::default(),
             account_choice: RefCell::default(),
             last_crash: Cell::new(None),
+            login_repair: Cell::new(None),
+            unanswered: RefCell::default(),
             pending_activation: RefCell::default(),
             detached: Cell::new(0),
             usage_read: Cell::new(0),
@@ -184,6 +193,9 @@ impl SessionBackend {
                 starting.apply(message);
             }
             starting.schedule();
+            if let Some(unanswered) = starting.left_unanswered() {
+                Rc::clone(&starting).send_unanswered(unanswered).await;
+            }
             if let Some(prompt) = prompt {
                 let draft = opening_generation.map(|_| vec![json!({"type": "text", "text": prompt})]);
                 if let Err(error) = Rc::clone(&starting).send(&prompt, &[], draft, opening_generation, false).await {
@@ -264,6 +276,9 @@ impl SessionBackend {
             "windowState": *self.window_state.borrow(), "consumedGeneration": self.consumed_generation.get(), "interrupted": session.busy,
             "accountID": session.account["id"], "threadID": session.thread_id,
         }));
+        if let Some(unanswered) = self.unanswered_state() {
+            state.insert("unanswered".into(), unanswered);
+        }
         // Until the reopened agent is ready, the conversation to recover stays the one the checkpoint named.
         if let Some(recovery) = self.recovery.borrow().as_ref().filter(|_| !session.ready) {
             for key in ["cwd", "conversationDirectory", "recordID", "threadID", "stateDirectory", "accountID", "interrupted"] {

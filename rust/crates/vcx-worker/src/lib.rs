@@ -143,7 +143,8 @@ async fn serve(options: Options) -> i32 {
     let connectivity = connectivity::Connectivity::new(probe, retry_scale);
     let provider = options.provider.or_else(|| options.fixture.is_some().then(vcx_config::Provider::default));
     let disk_cleanup = if options.test { cleanup::Cleanup::Recorded(home.join(cleanup::TEST_LOG)) } else { cleanup::Cleanup::Sweep };
-    let config = Rc::new(Config { fixture: options.fixture, provider, settings: homes.settings, store: Store::new(&home), state_directory, retry_scale, errors_home, connectivity, cleanup: disk_cleanup, native, versions });
+    let leave = Rc::new(tokio::sync::Notify::new());
+    let config = Rc::new(Config { leave: Rc::clone(&leave), fixture: options.fixture, provider, settings: homes.settings, store: Store::new(&home), state_directory, retry_scale, errors_home, connectivity, cleanup: disk_cleanup, native, versions });
     let starting = Rc::clone(&config);
     let factory: server::Factory = Box::new(move |params| SessionBackend::start(params, Rc::clone(&starting)).map(|backend| backend as Rc<dyn Backend>));
     let (done, mut finished) = tokio::sync::mpsc::unbounded_channel::<()>();
@@ -172,6 +173,7 @@ async fn serve(options: Options) -> i32 {
     loop {
         tokio::select! {
             _ = finished.recv() => break,
+            () = leave.notified() => break,
             _ = terminate.recv() => break,
             _ = interrupt.recv() => break,
             _ = update.recv() => updating = true,

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 pub type Object = serde_json::Map<String, Value>;
 
-pub const KEYS: [&str; 11] = ["cwd", "conversationDirectory", "stateDirectory", "recordID", "threadID", "draft", "draftGeneration", "windowState", "consumedGeneration", "accountID", "interrupted"];
+pub const KEYS: [&str; 12] = ["cwd", "conversationDirectory", "stateDirectory", "recordID", "threadID", "draft", "draftGeneration", "windowState", "consumedGeneration", "accountID", "interrupted", "unanswered"];
 const PRIVATE_FOLDER: u32 = 0o700;
 const PRIVATE_FILE: u32 = 0o600;
 const OTHER_USERS_BITS: u32 = 0o077;

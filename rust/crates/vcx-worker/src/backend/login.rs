@@ -1,5 +1,6 @@
-//! A turn refused for want of a login the account still has: why an agent finds none is not known, only that asking
-//! the same one again fails the same way, so another agent takes the message, then another worker, once each.
+//! A turn refused for want of a login the account still has: asking the same agent again fails the same way, so another
+//! agent takes the message, then another worker, once each. A worker can lose the keychain for good, and every agent it
+//! starts with it: only a worker the app starts afresh finds the login again.
 
 use super::SessionBackend;
 use crate::fallback;
@@ -28,11 +29,12 @@ impl SessionBackend {
         }
     }
 
-    /// Starting the agent checks the account's login first, and leaves the running agent alone when there is none.
+    /// Starting the agent checks the account's login first. A worker that finds none cannot tell a lost keychain from a
+    /// real logout, so a new worker decides: it answers, or says to sign in and puts the message back in the composer.
     async fn restart_agent_signed_in(self: Rc<Self>, label: &str, unanswered: Unanswered, now: f64) {
         let thread = self.session.borrow().thread_id.clone();
-        if let Err(error) = self.activate(&self.current_account(), thread, None).await {
-            self.notice_linked(&format!("{label} is logged out, and VCX could not restart it: {error} Then send your message again."), None);
+        if self.activate(&self.current_account(), thread, None).await.is_err() {
+            self.leave_to_a_new_worker(label, unanswered);
             return;
         }
         self.login_repair.set(Some((now, Repair::Agent)));

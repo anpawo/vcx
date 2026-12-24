@@ -230,6 +230,14 @@ fn signed_out(worker: &RustWorker, times: usize) {
     std::fs::write(worker.directory.join(vcx_testkit::RUNTIME).join("signed-out"), times.to_string()).unwrap();
 }
 
+fn wait_for_exit(worker: &RustWorker) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !vcx_testkit::has_exited(&worker.directory) {
+        assert!(std::time::Instant::now() < deadline, "the worker stayed without a login");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
 #[test]
 fn restarts_an_agent_that_lost_its_login_and_sends_the_message_again() {
     let worker = codex("signed-out-once", json!({}));
@@ -252,11 +260,7 @@ fn stops_trying_when_a_new_worker_is_logged_out_too() {
     let id = first.id().to_owned();
     signed_out(&worker, 9);
     send(&mut first, "fixture:signedout");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    while !vcx_testkit::has_exited(&worker.directory) {
-        assert!(std::time::Instant::now() < deadline, "the worker stayed after its second agent was logged out");
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    wait_for_exit(&worker);
     drop(first);
 
     worker.restart_after_kill();
@@ -266,4 +270,23 @@ fn stops_trying_when_a_new_worker_is_logged_out_too() {
 
     let left = std::fs::read_to_string(worker.directory.join(vcx_testkit::RUNTIME).join("signed-out")).unwrap();
     assert_eq!(left, "6", "one try per agent: the first, its restart, the new worker's");
+}
+
+#[test]
+fn answers_in_a_new_worker_when_the_old_one_finds_no_login_to_restart_with() {
+    let mut worker = codex("signed-out-worker", json!({}));
+    let mut first = held(&worker);
+    let id = first.id().to_owned();
+    signed_out(&worker, 1);
+    std::fs::write(worker.directory.join(vcx_testkit::RUNTIME).join("no-login"), "").unwrap();
+    send(&mut first, "fixture:signedout");
+    wait_for_exit(&worker);
+    drop(first);
+
+    worker.restart_after_kill();
+    let target = Target { socket: worker.socket.clone(), directory: worker.directory.clone(), pid: worker.pid() };
+    let mut second = Held::attach(Peer::greeted(&target), &request_for(&target, &id));
+    second.follow(answered);
+
+    assert!(!notices(second.replica.state().unwrap()).iter().any(|notice| notice.contains("logged out")));
 }

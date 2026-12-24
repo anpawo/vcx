@@ -22,6 +22,7 @@
 //! with the JSON of the turn's `cwd` and its whole input text.
 //! A `routing-timeout` file in the test worker's `VCX_RUNTIME_HOME` fails the next thread/start or thread/resume once, as
 //! Codex's workspace routing does when it times out, and is removed.
+//! A `no-login` file there refuses the next agent's `initialize` once, as an agent whose sign-in check fails.
 //! `fixture:quiet` holds the turn as `fixture:hold` does but shows nothing. A steer holding `fixture:queued` is reported
 //! waiting in the agent's queue (`vcx/userQueue`), as Claude reports one, and `vcx/unsend` takes it back.
 //! `fixture:lastopen` answers with the JSON of every parameter the last thread/start or thread/resume was given.
@@ -46,6 +47,7 @@ const PENDING: &str = "fixture:pending:";
 const QUEUED: &str = "fixture:queued";
 const PENDING_POLL: Duration = Duration::from_millis(20);
 const ROUTING_TIMEOUT_FLAG: &str = "routing-timeout";
+const NO_LOGIN_FLAG: &str = "no-login";
 const HOLD_USAGE_FLAG: &str = "hold-usage";
 
 struct Agent {
@@ -124,6 +126,7 @@ impl Agent {
 
     fn answer(&self, method: &str, parameters: &Value) -> Result<Value, Value> {
         match (method, &self.history) {
+            ("initialize", _) if take_flag(NO_LOGIN_FLAG) => Err(json!({"code": -32000, "message": "Sign in with a subscription in Settings."})),
             ("skills/list", _) => Ok(home::skills(parameters)),
             ("hooks/list", _) => Ok(home::hooks()),
             ("vcx/unsend", _) => Ok(json!({"cancelled": self.queued.lock().unwrap().remove(&text(&parameters["id"]))})),

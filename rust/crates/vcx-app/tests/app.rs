@@ -348,8 +348,9 @@ fn moves_every_window_to_the_new_build_at_once_mid_turn_too_and_keeps_one_with_a
     run.start(&["--cwd", idle.to_str().unwrap(), "answered"]);
     let answered = run.wait_for(|report| windows(report).len() == 1 && drew_turns(&windows(report)[0], 1))["windows"][0]["sessionId"].as_str().unwrap().to_owned();
     let working = open(&run, &busy, "fixture:hold");
-    let waiting = open(&run, &queued, "fixture:hold");
-    run.wait_for(|report| windows(report).iter().filter(|window| window["state"] == "working").count() == 2);
+    // A turn that asks him something takes no message in: the one sent below stays queued.
+    let waiting = open(&run, &queued, "fixture:approve");
+    run.wait_for(|report| ["working", "waiting"].iter().all(|state| windows(report).iter().any(|window| window["state"] == *state)));
     run.ask(&json!({"send": {"to": waiting, "text": "after the hold", "from": answered}})).unwrap();
     run.ask(&json!({"evaluate": {"to": answered, "script": "window.vcxFind.show('answer')"}})).unwrap();
     let pid = run.app.as_ref().unwrap().id();
@@ -408,12 +409,12 @@ fn moves_every_window_to_the_new_build_at_once_mid_turn_too_and_keeps_one_with_a
 fn changes_the_model_of_every_window_on_both_builds_during_a_live_update() {
     let mut run = Run::new("handoff-models");
     let (busy, idle) = (run.folder("busy"), run.folder("idle"));
-    run.start(&["--cwd", busy.to_str().unwrap(), "fixture:hold"]);
-    let before = run.wait_for(|report| windows(report).iter().any(|window| window["state"] == "working" && window["threadId"].is_string()));
+    run.start(&["--cwd", busy.to_str().unwrap(), "fixture:approve"]);
+    let before = run.wait_for(|report| windows(report).iter().any(|window| window["state"] == "waiting" && window["threadId"].is_string()));
     let held = windows(&before)[0]["sessionId"].as_str().unwrap().to_owned();
     let moved = open(&run, &idle, "answered");
     run.wait_for(|report| windows(report).iter().any(|window| window["sessionId"] == moved.as_str() && drew_turns(window, 1)));
-    // A message waiting on the busy window keeps it on the old build.
+    // A message waiting behind the busy window's question keeps it on the old build.
     run.ask(&json!({"send": {"to": held, "text": "after the hold", "from": moved}})).unwrap();
     let pid = run.app.as_ref().unwrap().id();
     let successor = run.root.join(format!("state/successor-{pid}.sock"));
@@ -435,10 +436,10 @@ fn changes_the_model_of_every_window_on_both_builds_during_a_live_update() {
 fn opens_a_new_window_on_the_newest_build_while_an_older_one_still_holds_a_window() {
     let mut run = Run::new("handoff-chain");
     let (busy, fresh) = (run.folder("busy"), run.folder("fresh"));
-    run.start(&["--cwd", busy.to_str().unwrap(), "fixture:hold"]);
-    let before = run.wait_for(|report| windows(report).iter().any(|window| window["state"] == "working"));
+    run.start(&["--cwd", busy.to_str().unwrap(), "fixture:approve"]);
+    let before = run.wait_for(|report| windows(report).iter().any(|window| window["state"] == "waiting"));
     let held = windows(&before)[0]["sessionId"].as_str().unwrap().to_owned();
-    // A message waiting on the busy window keeps it, and so the oldest build, where it is.
+    // A message waiting behind the busy window's question keeps it, and so the oldest build, where it is.
     run.ask(&json!({"send": {"to": held, "text": "after the hold", "from": held}})).unwrap();
     let pid = run.app.as_ref().unwrap().id();
     let answering = |socket: &Path| -> u32 {
@@ -471,12 +472,12 @@ fn keeps_a_window_detached_when_the_live_update_finishes() {
     let worker = vcx_testkit::built_worker();
     let mut run = Run::on("handoff-close", &worker);
     let (idle, busy) = (run.folder("idle"), run.folder("busy"));
-    run.start(&["--cwd", busy.to_str().unwrap(), "fixture:hold"]);
-    let before = run.wait_for(|report| windows(report).iter().any(|win| win["state"] == "working"));
+    run.start(&["--cwd", busy.to_str().unwrap(), "fixture:approve"]);
+    let before = run.wait_for(|report| windows(report).iter().any(|win| win["state"] == "waiting"));
     let held = &windows(&before)[0]["sessionId"];
     let closed = open(&run, &idle, "close after moving");
     run.wait_for(|report| windows(report).iter().any(|win| win["sessionId"] == closed && drew_turns(win, 1)));
-    // A message waiting on the busy window keeps it, and the update, in the old build until its turn is stopped.
+    // A message waiting behind the busy window's question keeps it, and the update, in the old build until its turn is stopped.
     run.ask(&json!({"send": {"to": held, "text": "after the hold", "from": closed}})).unwrap();
     let pid = run.app.as_ref().unwrap().id();
     let successor = run.root.join(format!("state/successor-{pid}.sock"));
@@ -1143,6 +1144,24 @@ fn delivers_a_message_from_one_window_to_another_naming_its_sender() {
     let window = windows(&report).iter().find(|window| window["sessionId"] == to.as_str()).unwrap();
     let message = window["page"]["rows"].as_array().unwrap().iter().rfind(|row| row["kind"] == "user").unwrap()["text"].as_str().unwrap();
     assert!(message.contains("sender window") && message.contains("are you done?"), "{message}");
+}
+
+#[test]
+fn delivers_a_message_into_a_running_turn() {
+    let mut run = Run::new("send-mid-turn");
+    let (sender, receiver) = (run.folder("sender"), run.folder("receiver"));
+    run.start(&["--cwd", sender.to_str().unwrap(), "sender window"]);
+    let to = open(&run, &receiver, "fixture:hold");
+    let report = run.wait_for(|report| windows(report).iter().any(|window| window["state"] == "working") && windows(report).iter().any(|window| drew_turns(window, 1)));
+    let from = windows(&report).iter().find(|window| window["sessionId"] != to.as_str()).unwrap()["sessionId"].as_str().unwrap().to_owned();
+    let receiving = |report: &Value| windows(report).iter().find(|window| window["sessionId"] == to.as_str()).cloned().unwrap();
+
+    let sent = run.cli(&["--send", &to, "--from", &from, "read this now"]);
+
+    assert_eq!(text(&sent).trim().split(' ').next(), Some("Sent"), "{}", text(&sent));
+    let has_message = |window: &Value| window["page"]["rows"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "user" && row["text"].as_str().is_some_and(|text| text.contains("read this now"))));
+    let report = run.wait_for(|report| has_message(&receiving(report)));
+    assert_eq!(receiving(&report)["state"], "working", "the turn ended before the message went in");
 }
 
 #[test]

@@ -20,7 +20,7 @@ impl Session {
             "model": self.model, "status": self.status, "ready": self.ready && !self.opening_prompt, "busy": self.busy, "needsAttention": self.needs_attention,
             "openingPrompt": self.opening_prompt,
             "backgroundTasks": self.background_tasks, "backgroundList": self.background_list, "codexSubagents": self.item_subagents.len(),
-            "changing": self.changing, "activeActions": self.active_actions, "context": self.context,
+            "changing": self.changing, "stopping": self.busy && self.stop_requested, "activeActions": self.active_actions, "context": self.context,
             "usage": self.usage, "usageLoading": self.usage_loading, "tokens": self.tokens, "repository": self.repository, "branch": self.branch,
             "repositoryStatus": self.repository_status, "repositoryChanges": self.repository_changes, "pullRequest": self.pull_request, "pullRequestURL": self.pull_request_url, "hooks": self.capabilities.hooks,
             "skills": self.capabilities.skills, "builtinCommands": self.capabilities.builtin_commands, "mcp": self.capabilities.mcp,

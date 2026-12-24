@@ -25,8 +25,10 @@ pub struct Summary {
     pub directory: String,
     /// Fleet's word for it: waiting, failed, working, pending, fresh or ready.
     pub state: &'static str,
-    /// Ready for a message from another window: nothing runs and nothing changes.
+    /// Nothing runs and nothing changes.
     pub idle: bool,
+    /// A message from another window can go now: the session is idle, or its running turn takes one in (`Features::steer`).
+    pub takes_message: bool,
     /// What a close or quit warns about: a turn under way, and background tasks still running.
     pub busy: bool,
     /// The agent exited on purpose (the session closed itself): its window closes.
@@ -96,6 +98,15 @@ impl Summary {
     }
 }
 
+/// Whether the running turn takes a message in: its agent joins one to a turn, and this turn has started, is not being
+/// stopped and asks him nothing, as a message would then be refused or read as his answer.
+fn steerable(meta: &Object, waiting: bool) -> bool {
+    let flag = |key: &str| meta.get(key) == Some(&Value::Bool(true));
+    let steers = meta.get("account").and_then(|account| account["provider"].as_str()).and_then(Provider::named).is_some_and(|provider| provider.facts().features.steer);
+    let started = meta.get("turnID").is_some_and(Value::is_string);
+    steers && started && !waiting && flag("ready") && flag("busy") && !flag("changing") && !flag("stopping")
+}
+
 pub fn of(state: &SessionState) -> Summary {
     let meta = &state.meta;
     let flag = |key: &str| meta.get(key) == Some(&Value::Bool(true));
@@ -118,11 +129,13 @@ pub fn of(state: &SessionState) -> Summary {
         "ready"
     };
     let cwd = text(meta, "cwd").unwrap_or_default();
+    let idle = flag("ready") && !flag("busy") && !flag("changing");
     Summary {
         directory: text(meta, "repositoryDirectory").filter(|folder| !folder.is_empty()).unwrap_or_else(|| directory_label(&cwd)),
         cwd,
         state: fleet_state,
-        idle: flag("ready") && !flag("busy") && !flag("changing"),
+        idle,
+        takes_message: idle || steerable(meta, waiting),
         busy: flag("busy"),
         ended: text(meta, "status").as_deref() == Some("Ended"),
         stopped: !flag("busy") && !flag("changing") && STOPPED.contains(&text(meta, "status").as_deref().unwrap_or_default()),
@@ -256,6 +269,23 @@ mod tests {
 
         assert_eq!((asking.state, running.state), ("waiting", "working"));
         assert!(!running.idle);
+    }
+
+    #[test]
+    fn takes_a_message_mid_turn_only_from_an_agent_that_steers_a_started_turn() {
+        let takes = |change: Value| {
+            let mut meta = json!({"ready": true, "busy": true, "turnID": "t", "account": {"provider": "claude"}, "rows": []});
+            meta.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
+            of(&state(meta)).takes_message
+        };
+
+        let by_provider = ["claude", "codex", "qwen", "agy", "kimi"].map(|provider| takes(json!({"account": {"provider": provider}})));
+        let held = [json!({"turnID": null}), json!({"permissions": [{"id": "P"}]}), json!({"stopping": true}), json!({"changing": true}), json!({"ready": false})].map(takes);
+        let idle_without_steer = takes(json!({"busy": false, "turnID": null, "account": {"provider": "qwen"}}));
+
+        assert_eq!(by_provider, [true, true, false, false, false]);
+        assert_eq!(held, [false; 5]);
+        assert!(idle_without_steer);
     }
 
     #[test]

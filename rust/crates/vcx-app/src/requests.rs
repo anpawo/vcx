@@ -13,8 +13,10 @@ use vcx_config::Provider;
 use vcx_shell::session::Message;
 
 /// A message for a window that is not there (closed, or never opened) is dropped after this long; one whose window
-/// is there waits for it to be idle, however long that takes.
+/// is there waits until its session takes it (`Summary::takes_message`), however long that takes.
 const QUEUE_LIFE: Duration = Duration::from_secs(3600);
+/// A draft generation no composer reaches: the worker neither replaces nor clears his draft for it.
+const NOT_HIS_DRAFT: i64 = -1;
 /// An id prefix this long names a window, as `vcx --send` takes them.
 pub(crate) const ID_PREFIX_CHARS: usize = 4;
 /// The longest stall a windowless check of the freeze watchdog may ask for.
@@ -121,7 +123,7 @@ fn open(app: &mut App, target: &EventLoopWindowTarget<AppEvent>, open: &Value) -
     if !Path::new(cwd).is_dir() {
         return Err(format!("{cwd} is not a folder."));
     }
-    // A conversation a window already shows takes the message there, once idle, rather than in a second window on it.
+    // A conversation a window already shows takes the message there rather than in a second window on it.
     if let Some(id) = open["resume"].as_str().and_then(|session| app.show(target, session)) {
         if let Some(prompt) = open["prompt"].as_str().map(str::trim).filter(|prompt| !prompt.is_empty()) {
             app.queue.push(Queued { session_id: id.clone(), text: prompt.to_owned(), at: Instant::now() });
@@ -271,7 +273,7 @@ fn read_tasks(win: &crate::app::Win, answer: std::sync::mpsc::Sender<Value>) {
 }
 
 /// Queues a message worded `<provider> from [<window name>]: "<text>"`, so the agent that reads it does not take it
-/// for him; it goes once that window is idle.
+/// for him; it goes at once, into the running turn of an agent that takes one, else once that window is idle.
 fn send(app: &mut App, send: &Value) -> Result<Value, String> {
     let text = send["text"].as_str().map(str::trim).filter(|text| !text.is_empty()).ok_or("Empty message.")?;
     let target = addressed(app, &send["to"], send).map(|key| {
@@ -307,13 +309,13 @@ fn linked_sender(app: &App, send: &Value) -> Option<(&'static str, String)> {
     Some((thread_provider(thread), link.name()))
 }
 
-/// Sends each queued message whose window is idle; drops those whose window has been missing past their life.
+/// Sends each queued message whose window can take it; drops those whose window has been missing past their life.
 pub(crate) fn deliver_queue(app: &mut App) {
     let now = Instant::now();
     let windows = &app.windows;
     app.queue.retain(|queued| {
         if let Some(win) = windows.values().find(|win| win.session_id == queued.session_id) {
-            if !win.summary.as_ref().is_some_and(|summary| summary.idle) {
+            if !win.summary.as_ref().is_some_and(|summary| summary.takes_message) {
                 return true;
             }
             win.pane.tell(queued_message(&queued.text));
@@ -322,7 +324,7 @@ pub(crate) fn deliver_queue(app: &mut App) {
         let Some(link) = app.linked.values().find(|link| link.entry.session_id == queued.session_id) else {
             return now.duration_since(queued.at) <= QUEUE_LIFE;
         };
-        if !link.summary.as_ref().is_some_and(|summary| summary.idle && !summary.deciding && !summary.ended) {
+        if !link.summary.as_ref().is_some_and(|summary| summary.takes_message && !summary.deciding && !summary.ended) {
             return true;
         }
         link.handle.send(queued_message(&queued.text));
@@ -330,8 +332,10 @@ pub(crate) fn deliver_queue(app: &mut App) {
     });
 }
 
+/// Sent as a draft of its own: what he is typing there stays, and a message the agent refuses lands in the composer
+/// instead of being lost.
 fn queued_message(text: &str) -> Message {
-    Message::Act { action: "send", params: json!({"text": text, "images": []}) }
+    Message::Act { action: "send", params: json!({"text": text, "images": [], "draft": [{"type": "text", "text": text}], "generation": NOT_HIS_DRAFT}) }
 }
 
 fn set_dir(app: &mut App, change: &Value) -> Result<Value, String> {

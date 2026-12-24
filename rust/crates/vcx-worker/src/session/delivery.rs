@@ -149,6 +149,22 @@ mod tests {
     }
 
     #[test]
+    fn a_message_from_another_window_leaves_his_draft_and_joins_it_only_when_refused() {
+        let (mut session, _) = sending();
+        let typed = json!({"type": "text", "text": "half typed"});
+        let message = json!({"type": "text", "text": "claude from [Other]: \"done\""});
+        session.set_draft(vec![typed.clone()], session.draft_generation + 1);
+        session.turn_id = Some("t".into());
+
+        let outgoing = session.begin_send(message["text"].as_str().unwrap(), &[], Some(vec![message.clone()]), Some(-1), false).unwrap();
+        let sent = (outgoing.method, session.draft.clone());
+        session.send_failed(&outgoing, "refused");
+
+        assert_eq!(sent, ("turn/steer", vec![typed.clone()]));
+        assert_eq!(session.draft, [message, json!({"type": "text", "text": "\n"}), typed]);
+    }
+
+    #[test]
     fn late_ack_ignores_identical_text_with_a_different_id() {
         let (mut session, outgoing) = sending();
         session.send_failed(&outgoing, TIMEOUT);

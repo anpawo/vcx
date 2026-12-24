@@ -126,7 +126,7 @@ fn send(context: &Context, to: &str, from: Option<String>, text: &str, stdin: &m
     let name = answer["name"].as_str().unwrap_or(to);
     match answer["sent"] == true {
         true => say(out, &format!("Sent to {name}.")),
-        false => say(out, &format!("Queued for {name}: it goes once that session is idle.")),
+        false => say(out, &format!("Queued for {name}: it goes as soon as that session can take it.")),
     }
 }
 

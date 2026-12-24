@@ -19,12 +19,6 @@ const age = since => {
   return seconds < DAY_S ? `${Math.floor(seconds / HOUR_S)} h` : `${Math.floor(seconds / DAY_S)} d`;
 };
 
-// `asks`: its reply ended on a question for him, so it is his turn as much as an approval is.
-function cardLook({ state, latest }) {
-  if (state === 'ready' && latest?.ending === 'next') return 'asks';
-  return 'plain';
-}
-
 function paintAge(card) {
   const { since } = card.dataset;
   let node = card.querySelector('.age');
@@ -45,14 +39,13 @@ export function taskCard(entry) {
 }
 
 export function paintCard(card, entry) {
-  const name = card.querySelector('.name'), look = cardLook(entry);
+  const name = card.querySelector('.name');
   card.dataset.state = entry.state;
-  card.dataset.look = look;
-  card.style.setProperty('--full', TASK_COLORS[look === 'asks' ? 'waiting' : entry.state]);
+  card.style.setProperty('--full', TASK_COLORS[entry.state]);
   card.toggleAttribute('aria-current', Boolean(entry.current));
   card.toggleAttribute('data-loading', entry.progress != null);
   card.style.setProperty('--value', barPercent(entry.progress));
-  card.setAttribute('aria-label', `${entry.task}, ${TASK_STATES[look === 'asks' ? 'waiting' : entry.state]}`);
+  card.setAttribute('aria-label', `${entry.task}, ${TASK_STATES[entry.state]}`);
   if (name.textContent !== entry.task) name.textContent = entry.task;
   card.dataset.since = entry.latest?.since ?? '';
   paintAge(card);

@@ -426,9 +426,12 @@ fn draws_a_table(page: &Page) -> Result<(), String> {
     check(items(&rows)[1]["className"] == "t-green", format!("a row keeps its tone: {rows}"))?;
     let long_row = first_box(&rows).ok_or("no long row")?;
     let short_row = boxed(&items(&rows)[1]["box"]).ok_or("no short row")?;
-    check(long_row[3] > short_row[3], "the row grows to show the full description")?;
+    check(long_row[3] == short_row[3], format!("a long text stays on one line: {long_row:?}, {short_row:?}"))?;
     let table = first_box(&table).ok_or("no table")?;
-    check(table[2] > 100.0 && table[3] > 40.0 && inside(table, page.box_of(FRAME)?), format!("the table is laid out inside its frame: {table:?}"))
+    let grid = first_box(&page.read(FRAME, ".grid-frame")?).ok_or("no grid frame")?;
+    let frame = page.box_of(FRAME)?;
+    check(grid[3] > 40.0 && inside(grid, frame), format!("the table's view is laid out inside its frame {frame:?}: {grid:?}"))?;
+    check(table[2] > grid[2], format!("the wide table scrolls sideways in its view: table {table:?}, view {grid:?}"))
 }
 
 fn draws_cards(page: &Page) -> Result<(), String> {

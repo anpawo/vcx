@@ -9,7 +9,7 @@ use std::future::Future;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::pin::Pin;
 use std::rc::{Rc, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::watch;
 use vcx_proto::Object;
 
@@ -67,6 +67,8 @@ struct Peer {
 }
 
 struct Receipt {
+    action: String,
+    asked: Instant,
     fingerprint: u64,
     control: bool,
     completed: Cell<bool>,
@@ -116,6 +118,12 @@ impl Entry {
             close_sequence: Cell::new(None),
             close_completed: Cell::new(false),
         }
+    }
+
+    /// The actions still running or waiting their turn, oldest first: what a frontend that got no answer tells him.
+    fn unfinished(&self) -> Vec<Value> {
+        let receipts = self.receipts.borrow();
+        receipts.values().filter(|receipt| !receipt.completed.get()).map(|receipt| json!({"action": receipt.action, "seconds": receipt.asked.elapsed().as_secs()})).collect()
     }
 
     fn held_by(&self, channel: &Rc<Channel>) -> bool {
@@ -341,7 +349,7 @@ impl Server {
                     .entries
                     .borrow()
                     .values()
-                    .map(|entry| json!({"sessionId": entry.id, "revision": entry.revision.get(), "lastSequence": entry.last_sequence.get(), "attached": entry.writer.borrow().is_some(), "ended": entry.ended.get()}))
+                    .map(|entry| json!({"sessionId": entry.id, "revision": entry.revision.get(), "lastSequence": entry.last_sequence.get(), "attached": entry.writer.borrow().is_some(), "ended": entry.ended.get(), "unfinished": entry.unfinished()}))
                     .collect();
                 Ok(json!({"sessions": sessions}).as_object().cloned().unwrap_or_default())
             }
@@ -488,7 +496,7 @@ impl Server {
         if pending >= if small_control { MAX_CONTROLS } else { MAX_REQUESTS } {
             return Err(fault("busy", "Too many pending session actions."));
         }
-        let receipt = Rc::new(Receipt { fingerprint: print, control: small_control, completed: Cell::new(false), bytes: Cell::new(0), outcome: watch::channel(None).0 });
+        let receipt = Rc::new(Receipt { action: action.clone(), asked: Instant::now(), fingerprint: print, control: small_control, completed: Cell::new(false), bytes: Cell::new(0), outcome: watch::channel(None).0 });
         let previous = if interrupts { None } else { entry.ordered.borrow().clone() };
         entry.last_sequence.set(sequence);
         entry.receipts.borrow_mut().insert(sequence, Rc::clone(&receipt));

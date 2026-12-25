@@ -128,7 +128,7 @@ impl SessionBackend {
     pub(in crate::backend) fn begin_record_transition(&self) -> Result<Retiring, String> {
         self.session.borrow_mut().flush();
         if self.native_history() && self.session.borrow().thread_id.is_some() && !self.save() {
-            return Err(UNSAVED.into());
+            return Err(self.unsaved(UNSAVED));
         }
         let path = self.snapshot_path();
         let mut records = self.records.borrow_mut();

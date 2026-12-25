@@ -22,7 +22,7 @@ impl SessionBackend {
             return Ok(());
         }
         self.session.borrow_mut().flush();
-        if self.save() { Ok(()) } else { Err(UNSAVED.into()) }
+        if self.save() { Ok(()) } else { Err(self.unsaved(UNSAVED)) }
     }
 
     /// Once its agent has stopped, the record goes to the archive. One cut short is

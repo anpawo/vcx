@@ -16,6 +16,7 @@ use std::time::{Duration, SystemTime};
 use vcx_agents::Connection;
 use vcx_config::{Account, Provider};
 
+const SAVE_FAILED: &str = "Could not save conversation: ";
 const STOP_POLL: Duration = Duration::from_millis(100);
 const STOP_POLLS: usize = 100;
 const STILL_STOPPING: &str = "The agent is still stopping; its native history has been kept.";
@@ -313,10 +314,16 @@ impl SessionBackend {
         match self.write_record() {
             Ok(()) => true,
             Err(error) => {
-                self.session.borrow_mut().status = format!("Could not save conversation: {error}");
+                self.session.borrow_mut().status = format!("{SAVE_FAILED}{error}");
                 false
             }
         }
+    }
+
+    /// `message`, with the error of the save that just failed.
+    fn unsaved(&self, message: &str) -> String {
+        let session = self.session.borrow();
+        session.status.strip_prefix(SAVE_FAILED).map_or_else(|| message.to_owned(), |error| format!("{message} The save failed: {error}"))
     }
 
     fn write_record(&self) -> Result<(), String> {

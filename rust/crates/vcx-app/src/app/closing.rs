@@ -5,6 +5,7 @@ use super::opening::title;
 use crate::{confirm, fleet, tasks, terminate};
 use crate::windows;
 use serde_json::json;
+use vcx_shell::problem::Problem;
 use vcx_shell::session::Message;
 
 const EXIT_FAILED: i32 = 1;
@@ -81,7 +82,7 @@ impl App {
     }
 
     /// The worker's answer to a close: the app's exit code once its last window closed.
-    pub(super) fn ended(&mut self, key: u64, problem: Option<String>) -> Option<i32> {
+    pub(super) fn ended(&mut self, key: u64, problem: Option<Problem>) -> Option<i32> {
         let mut win = self.ending.remove(&key)?;
         let Some(problem) = problem else {
             self.keys.remove(&win.window.id());
@@ -90,7 +91,7 @@ impl App {
             self.save_now();
             return (self.windows.is_empty() && self.ending.is_empty() && self.predecessor.is_none() && !self.windowless).then(|| self.leave(false));
         };
-        win.pane.note(format!("{CANNOT_CLOSE}{problem}"));
+        win.pane.note(Problem::new(format!("{CANNOT_CLOSE}{}", problem.title), problem.detail));
         if !self.windowless {
             win.window.set_visible(true);
             win.window.set_focus();

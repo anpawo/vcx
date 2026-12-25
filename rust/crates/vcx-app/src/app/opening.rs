@@ -13,6 +13,7 @@ use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event_loop::EventLoopWindowTarget;
 use tao::window::WindowBuilder;
 use vcx_proto::AttachRequest;
+use vcx_shell::problem::Problem;
 use vcx_shell::pane::{self, Pane};
 use vcx_shell::session::{Message, Source};
 
@@ -83,7 +84,7 @@ impl App {
         let started = self.try_start_worker(&socket, &cwd, state.as_deref());
         let Some(win) = self.windows.get_mut(&key) else { return };
         if let Err(problem) = started {
-            win.pane.note(problem);
+            win.pane.note(Problem::new("The session's worker could not be started", problem));
         }
         win.pane.tell(Message::Revive { resume });
     }
@@ -195,7 +196,7 @@ impl App {
         }
         if !Path::new(cwd).is_dir() {
             if let Some(win) = self.windows.get_mut(&from) {
-                win.pane.note("Directory does not exist.".into());
+                win.pane.note(Problem::new("The session's folder does not exist", format!("VCX was trying to reopen {session} in {cwd}, which was moved or deleted.")));
             }
             return;
         }

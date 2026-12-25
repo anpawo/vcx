@@ -49,7 +49,8 @@ impl SessionBackend {
                 Object::new()
             }
             "moveDirectory" => {
-                let path = text(&params, "path").and_then(|path| working_directory(path, "/")).ok_or("Directory does not exist.")?;
+                let path = text(&params, "path").ok_or("Invalid directory payload.")?;
+                let path = working_directory(path, "/").ok_or_else(|| format!("Directory does not exist: {path}"))?;
                 if self.session.borrow().cwd != path {
                     let moved = self.session.borrow_mut().move_directory(&path);
                     self.run_effects(vec![moved]);

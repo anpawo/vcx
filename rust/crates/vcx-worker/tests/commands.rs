@@ -152,7 +152,7 @@ fn keeps_the_open_conversation_when_changing_directory() {
 
     command(&mut held, "/dir");
     command(&mut held, "/dir /nonexistent/vcx-folder");
-    held.follow(noticed("Directory does not exist."));
+    held.follow(noticed("Directory does not exist: /nonexistent/vcx-folder"));
     let before = notices(held.replica.state().unwrap());
     command(&mut held, &format!("/dir {}", folder.display()));
     held.follow(|state| meta(state, "cwd") == folder.to_str().unwrap() && meta(state, "ready") == &json!(true));

@@ -380,7 +380,7 @@ impl SessionBackend {
         }
         let path = resolved_path(&session.cwd, argument);
         if !path.is_dir() {
-            return Err("Directory does not exist.".into());
+            return Err(format!("Directory does not exist: {}", path.display()));
         }
         let directory = path.to_string_lossy();
         if session.cwd != directory || session.conversation_directory != directory {

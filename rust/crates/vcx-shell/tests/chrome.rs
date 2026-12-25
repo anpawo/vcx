@@ -1378,6 +1378,15 @@ fn centers_distinct_errors_over_the_chat_until_dismissed(page: &Page) -> Result<
     same(&page.dump()?["notice"], json!("First problem"), "the undismissed error")
 }
 
+fn says_under_a_problem_and_a_lost_link_what_happened(page: &Page) -> Result<(), String> {
+    page.show(&demo()?)?;
+
+    page.deliver(json!({"type": "notice", "text": "No answer", "detail": "The worker still runs."}))?;
+    page.deliver(json!({"type": "link", "state": "lost", "detail": "Not started", "more": "3 starts failed."}))?;
+
+    same(&page.eval("[...document.querySelectorAll('#notice > li p')].map(node => node.textContent)")?, json!(["3 starts failed.", "The worker still runs."]), "the details")
+}
+
 fn tells_the_link_and_the_last_problem_apart(page: &Page) -> Result<(), String> {
     page.show(&demo()?)?;
 
@@ -2171,7 +2180,7 @@ fn an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waitin
     ]), "the waiting answer keeps its ending alone and the Done said with a task open gives way to the task's question")
 }
 
-const TESTS: [(&str, Test); 116] = [
+const TESTS: [(&str, Test); 117] = [
     ("a removed task leaves the panel and a later update brings it back", a_removed_task_leaves_the_panel_and_a_later_update_brings_it_back),
     ("an open task's question follows an answer that asks nothing and never a waiting band", an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waiting_band),
     ("shows research steps and updates them in the right sidebar", shows_research_steps_and_updates_them_in_the_right_sidebar),
@@ -2255,6 +2264,7 @@ const TESTS: [(&str, Test); 116] = [
     ("changes the task list of a hidden window without motion", changes_the_task_list_of_a_hidden_window_without_motion),
     ("repaints the task cards in place when only a state changes", repaints_the_task_cards_in_place_when_only_a_state_changes),
     ("centers distinct errors over the chat until dismissed", centers_distinct_errors_over_the_chat_until_dismissed),
+    ("says under a problem and a lost link what happened", says_under_a_problem_and_a_lost_link_what_happened),
     ("tells the link and the last problem apart", tells_the_link_and_the_last_problem_apart),
     ("shows no card for a reconnect that ends within its grace", shows_no_card_for_a_reconnect_that_ends_within_its_grace),
     ("counts what the session loaded on its cards", counts_what_the_session_loaded_on_its_cards),

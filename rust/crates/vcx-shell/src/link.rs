@@ -1,12 +1,13 @@
 //! The connection to one session's runtime worker, on its own thread so a slow reply never holds up the display.
 
+use crate::problem::{self, OPEN_SESSION, Problem, Worker};
 use crate::session::Message;
 use serde_json::Value;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use vcx_proto::{AttachRequest, Attachment, Client, Error, Lease};
 
 /// A worker that moves to a new build closes its socket and opens it again within a few seconds.
@@ -84,7 +85,7 @@ impl Link {
     }
 
     fn connect(&mut self) {
-        let (mut failure, mut gone) = (String::new(), false);
+        let (mut failure, mut gone) = (Problem::default(), false);
         self.refused = false;
         for _ in 0..CONNECT_ATTEMPTS {
             self.attempt += 1;
@@ -92,21 +93,27 @@ impl Link {
             self.tell(Message::Connecting(self.attempt));
             self.lease = None;
             self.client = None;
+            let asked = Instant::now();
             match self.open() {
                 Ok(attachment) => return self.attached(attachment),
                 // The worker answered and refused: asking again gets the same answer.
                 Err(Error::Fault(fault)) => {
                     self.refused = PASSING_REFUSALS.contains(&fault.code.as_str());
-                    (failure, gone) = (fault.message, false);
+                    (failure, gone) = (problem::failed(OPEN_SESSION, &Error::Fault(fault), asked.elapsed(), &Worker::Unasked), false);
                     break;
                 }
-                Err(error) => (failure, gone) = (error.to_string(), no_worker(&error)),
+                Err(error) => (failure, gone) = (problem::failed(OPEN_SESSION, &error, asked.elapsed(), &Worker::Unasked), no_worker(&error)),
             }
             thread::sleep(CONNECT_RETRY);
         }
         if gone {
-            failure = if self.revivals < MAX_REVIVALS { RESTARTING } else { NOT_STARTED }.into();
+            failure = if self.revivals < MAX_REVIVALS {
+                Problem::new(RESTARTING, format!("It crashed or was ended. Start {} of {MAX_REVIVALS}.", self.revivals + 1))
+            } else {
+                Problem::new(NOT_STARTED, format!("{MAX_REVIVALS} starts in a row left nothing listening on {}: {}.", self.socket.display(), failure.title.trim_end_matches('.')))
+            };
         }
+        self.log(&failure);
         self.tell(Message::Attached(self.attempt, Err(failure)));
         if gone && self.revivals < MAX_REVIVALS {
             self.ask_for_worker();
@@ -143,10 +150,14 @@ impl Link {
     }
 
     fn attach(&mut self) {
-        let Some(client) = &self.client else { return self.tell(Message::Attached(self.attempt, Err(DISCONNECTED.into()))) };
+        let Some(client) = &self.client else { return self.tell(Message::Attached(self.attempt, Err(Problem::new(DISCONNECTED, format!("VCX was trying to {OPEN_SESSION}."))))) };
+        let asked = Instant::now();
         match client.attach(&self.request) {
             Ok(attachment) => self.attached(attachment),
-            Err(error) => self.tell(Message::Attached(self.attempt, Err(error.to_string()))),
+            Err(error) => {
+                let problem = self.failed(OPEN_SESSION, &error, asked);
+                self.tell(Message::Attached(self.attempt, Err(problem)));
+            }
         }
     }
 
@@ -164,6 +175,7 @@ impl Link {
 
     fn perform(&mut self, action: &'static str, params: Value) {
         let (Some(client), Some(lease)) = (&self.client, &mut self.lease) else { return self.wait_for_worker(action, params) };
+        let asked = Instant::now();
         match lease.perform(client, action, params) {
             Ok(answer) => {
                 if let Some(query) = answer.get("commandQuery").and_then(Value::as_str) {
@@ -172,8 +184,23 @@ impl Link {
             }
             // The connection closed under the request (a build swap): the reconnect that follows has its own card.
             Err(Error::Disconnected) => {}
-            Err(error) => self.tell(Message::Notice(error.to_string())),
+            Err(error) => self.tell(Message::Notice(self.failed(problem::doing(action), &error, asked))),
         }
+    }
+
+    fn failed(&self, task: &str, error: &Error, asked: Instant) -> Problem {
+        let waited = asked.elapsed();
+        let worker = match (error, &self.client) {
+            (Error::Timeout, Some(client)) => Worker::probe(client, &self.request.session_id),
+            _ => Worker::Unasked,
+        };
+        let problem = problem::failed(task, error, waited, &worker);
+        self.log(&problem);
+        problem
+    }
+
+    fn log(&self, problem: &Problem) {
+        problem::log(&self.socket, &self.request.session_id, problem);
     }
 
     /// Keeps the latest of each action: a draft saved at every key, or a model picked twice, goes once.
@@ -188,10 +215,10 @@ impl Link {
 
     /// Only the worker's refusal, or no answer, keeps the session: a worker that is gone has nothing left to save.
     fn end(&mut self) {
+        let asked = Instant::now();
         let problem = match (&self.client, &mut self.lease) {
             (Some(client), Some(lease)) => match lease.perform(client, "close", Value::Object(Default::default())) {
-                Err(Error::Fault(fault)) => Some(fault.message),
-                Err(Error::Timeout) => Some(Error::Timeout.to_string()),
+                Err(error @ (Error::Fault(_) | Error::Timeout)) => Some(self.failed(problem::doing("close"), &error, asked)),
                 _ => None,
             },
             _ => None,
@@ -256,7 +283,7 @@ mod tests {
         socket
     }
 
-    fn ended(socket: &Path) -> Option<String> {
+    fn ended(socket: &Path) -> Option<Problem> {
         let (session, messages) = mpsc::channel();
         let (link, _thread) = spawn(socket.to_owned(), AttachRequest { session_id: "S".into(), ..Default::default() }, session);
         link.send(Command::Connect).unwrap();
@@ -280,7 +307,7 @@ mod tests {
 
         let problem = ended(&socket);
 
-        assert_eq!(problem.as_deref(), Some("Could not save the current conversation."));
+        assert_eq!(problem, Some(Problem::new("Could not save the current conversation.", "VCX was trying to save and end this session.")));
     }
 
     #[test]
@@ -342,7 +369,7 @@ mod tests {
                     asked += 1;
                     link.send(Command::Revive { resume: None }).unwrap();
                 }
-                Message::Attached(_, Err(problem)) if problem == NOT_STARTED => break,
+                Message::Attached(_, Err(problem)) if problem.title == NOT_STARTED => break,
                 _ => {}
             }
         }

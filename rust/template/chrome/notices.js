@@ -15,7 +15,8 @@ function noticeCard(kind, text, message) {
   symbol.innerHTML = icon(kind === 'connection' ? 'link' : 'warning');
   const body = make('div', 'message');
   body.append(make('strong', '', text));
-  if (message.detail && kind !== 'connection') body.append(make('p', '', message.detail));
+  const detail = kind === 'connection' ? message.more : message.detail;
+  if (detail) body.append(make('p', '', detail));
   if (message.folder) body.append(make('code', '', message.folder));
   if (message.errors?.length) {
     const errors = make('ul');

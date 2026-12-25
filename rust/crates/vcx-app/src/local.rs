@@ -1,5 +1,6 @@
 //! The commands the app runs itself: sign-in and closing.
 
+use vcx_shell::problem::Problem;
 use crate::app::{App, AppEvent};
 use crate::login;
 use serde_json::Value;
@@ -60,7 +61,7 @@ pub(crate) fn run(app: &mut App, key: u64, text: &str) -> Option<i32> {
             let start = login::Start { provider, shared: &app.homes.shared, home: Path::new(&home), program: None };
             match login::start(start, move |message| drop(proxy.send_event(AppEvent::Login(message)))) {
                 Ok(running) => app.login = Some(running),
-                Err(problem) => app.windows.get_mut(&key)?.pane.note(problem),
+                Err(problem) => app.windows.get_mut(&key)?.pane.note(Problem::new(format!("The {provider} sign-in did not start"), problem)),
             }
         }
         Local::AddToken(provider, token) => {

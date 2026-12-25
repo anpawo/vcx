@@ -2,13 +2,12 @@
 //! without beating for 3 s a background thread samples the process into `<state>/freezes`, again every minute while it
 //! stays stuck, and every stall over half a second while the app is in front gets a line in `<state>/hitches.log`.
 
-use std::fs::{self, OpenOptions};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
+use vcx_shell::machine;
 
 pub const BEAT: Duration = Duration::from_millis(100);
 const STALL: Duration = Duration::from_secs(3);
@@ -17,8 +16,6 @@ const HITCH: Duration = Duration::from_millis(500);
 const CHECK: Duration = Duration::from_secs(1);
 /// What `sample` is given: two seconds of the stuck process.
 const SAMPLE_SECONDS: &str = "2";
-const HITCH_LOG_LIMIT: u64 = 1_000_000;
-const TOP_PROCESSES: usize = 3;
 const BYTES_PER_GB: f64 = 1e9;
 
 struct Beat {
@@ -88,7 +85,7 @@ fn watch(main: libc::mach_port_t, folder: &Path) {
         if !spinning(stalled, used) {
             continue;
         }
-        let stamp = stamp();
+        let stamp = machine::stamp();
         stuck = Some((stamp.clone(), 1, now));
         if vcx_config::private_folder(folder).is_err() {
             continue;
@@ -128,15 +125,6 @@ fn footprint() -> f64 {
     if result == 0 { info.ri_phys_footprint as f64 / BYTES_PER_GB } else { 0.0 }
 }
 
-/// The local time to the second, with dashes for colons so it names a file.
-fn stamp() -> String {
-    let seconds = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|elapsed| elapsed.as_secs() as libc::time_t).unwrap_or_default();
-    // SAFETY: localtime_r fills the zeroed tm it is given from a valid time.
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    unsafe { libc::localtime_r(&seconds, &mut tm) };
-    format!("{:04}-{:02}-{:02}T{:02}-{:02}-{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec)
-}
-
 pub fn hitch_line(time: &str, stalled: Duration, cpu: Duration, footprint: f64, load: f64, top: &[String]) -> String {
     let who = if spinning(stalled, cpu) { "VCX busy" } else { "VCX waiting" };
     format!("{time}\t{:.1} s\t{who} ({:.1} s CPU)\tfootprint {footprint:.1} GB\tload {load:.1}\ttop: {}\n", stalled.as_secs_f64(), cpu.as_secs_f64(), top.join(", "))
@@ -144,18 +132,8 @@ pub fn hitch_line(time: &str, stalled: Duration, cpu: Duration, footprint: f64, 
 
 fn log_hitch(stalled: Duration, cpu: Duration) {
     let Some(path) = HITCHES.lock().unwrap().clone() else { return };
-    let mut load = [0.0; 3];
-    // SAFETY: getloadavg writes at most the three numbers it is given room for.
-    unsafe { libc::getloadavg(load.as_mut_ptr(), 3) };
-    let listed = Command::new("/bin/ps").args(["-Arco", "pcpu=,comm="]).stderr(Stdio::null()).output().map(|output| String::from_utf8_lossy(&output.stdout).into_owned()).unwrap_or_default();
-    let top: Vec<String> = listed.lines().take(TOP_PROCESSES).filter_map(|line| line.trim().split_once(' ')).map(|(cpu, name)| format!("{} {}%", name.trim(), cpu.parse::<f64>().unwrap_or_default() as i64)).collect();
-    let line = hitch_line(&stamp(), stalled, cpu, footprint(), load[0], &top);
-    if fs::metadata(&path).is_ok_and(|metadata| metadata.len() > HITCH_LOG_LIMIT) {
-        let _ = fs::rename(&path, path.with_extension("log.1"));
-    }
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
-        let _ = file.write_all(line.as_bytes());
-    }
+    let line = hitch_line(&machine::stamp(), stalled, cpu, footprint(), machine::load(), &machine::busiest());
+    machine::log(&path, &line);
 }
 
 #[cfg(test)]

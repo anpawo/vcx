@@ -280,7 +280,7 @@ impl App {
         link.handle.send(Message::End);
     }
 
-    fn linked_ended(&mut self, key: u64, problem: Option<String>) {
+    fn linked_ended(&mut self, key: u64, problem: Option<vcx_shell::problem::Problem>) {
         let Some(link) = self.linked.get_mut(&key) else { return };
         if let Some(problem) = problem {
             eprintln!("vcx-rust: a finished linked session stays open: {problem}");

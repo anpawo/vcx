@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use std::thread;
 use std::path::PathBuf;
 use std::time::{Instant, SystemTime};
+use vcx_shell::problem::Problem;
 use vcx_shell::pane::Note;
 use vcx_shell::summary::Summary;
 
@@ -57,7 +58,7 @@ impl App {
                     let (home, now) = (std::env::var("HOME").unwrap_or_else(|_| "/".into()), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0.0, |since| since.as_secs_f64()));
                     win.pane.to_page(&sheet::message(&settings, win.summary.as_ref().and_then(|summary| summary.account.as_ref()), &home, now));
                 }
-                Err(problem) => win.pane.note(problem),
+                Err(problem) => win.pane.note(Problem::new("The settings could not be read", problem)),
             },
             Note::Shortcut { id, keys, name } => self.change_shortcut(key, &id, keys.as_deref(), name.as_deref()),
             // A check reads none of his accounts: the popover stays empty.
@@ -195,7 +196,7 @@ impl App {
                 let message = shortcuts_message(&shortcuts);
                 self.windows.values().for_each(|win| win.pane.to_page(&message));
             }
-            Err(problem) => win.pane.note(problem),
+            Err(problem) => win.pane.note(Problem::new("The shortcut was not saved", problem)),
         }
     }
 

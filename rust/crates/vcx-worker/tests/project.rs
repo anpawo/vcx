@@ -95,7 +95,7 @@ fn a_frontend_moves_the_session_to_an_existing_folder_only() {
 
     held.follow(|state| meta(state, "cwd") == text(&atlas));
     assert!(moved.is_ok());
-    assert!(missing.is_err_and(|error| error.to_string().contains("Directory does not exist.")));
+    assert!(missing.is_err_and(|error| error.to_string().contains("Directory does not exist: ")));
 }
 
 #[test]

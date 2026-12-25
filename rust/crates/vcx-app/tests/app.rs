@@ -616,7 +616,7 @@ fn stays_on_its_build_with_every_window_when_the_new_build_cannot_start() {
     unsafe { libc::kill(run.app.as_ref().unwrap().id() as i32, libc::SIGUSR1) };
 
     let report = run.wait_for(|report| windows(report).len() == 1 && windows(report)[0]["page"]["notice"].as_str().is_some_and(|notice| notice.starts_with("Automatic update paused")));
-    assert_eq!(windows(&report)[0]["page"]["notice"], json!("Automatic update paused: The new build does not start: exit status: 1."));
+    assert_eq!(windows(&report)[0]["page"]["notice"], json!("Automatic update paused: The new build does not start: exit status: 1.The windows keep running on the build they have. Install again to retry."));
     assert_eq!(fs::metadata(&control).unwrap().ino(), listening, "the app left its build");
 }
 
@@ -1614,7 +1614,7 @@ fn keeps_a_window_whose_worker_cannot_save_its_session_and_says_why() {
     let report = run.wait_for(|report| windows(report).len() == 1 && windows(report)[0]["page"]["notice"].as_str().is_some_and(|notice| notice.starts_with("Cannot close")));
     assert_eq!(asked.unwrap()["closed"], json!(true));
     assert_eq!(windows(&report)[0]["sessionId"], id);
-    assert_eq!(windows(&report)[0]["page"]["notice"], json!("Cannot close before saving the draft: Could not save the current conversation."));
+    assert_eq!(windows(&report)[0]["page"]["notice"], json!("Cannot close before saving the draft: Could not save the current conversation.VCX was trying to save and end this session."));
 }
 
 /// What the Dock's Quit and a logout send: a quit Apple event, which AppKit turns into `terminate:`.

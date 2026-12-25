@@ -20,6 +20,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tao::event_loop::EventLoopWindowTarget;
 use vcx_proto::AttachRequest;
+use vcx_shell::problem::Problem;
 use vcx_shell::summary::Latest;
 
 /// How long the successor waits for a window handed to it to draw and reach its desktop before it shows it as it is.
@@ -112,7 +113,7 @@ impl App {
             Err(problem) => {
                 eprintln!("vcx-rust: {problem}");
                 for win in self.windows.values_mut() {
-                    win.pane.note(format!("Automatic update paused: {problem}"));
+                    win.pane.note(Problem::new(format!("Automatic update paused: {problem}"), "The windows keep running on the build they have. Install again to retry."));
                 }
             }
         }

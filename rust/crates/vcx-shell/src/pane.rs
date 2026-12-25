@@ -1,6 +1,7 @@
 //! One window's page and session: the web view drawing the template, the session feeding it, template edits applied
 //! live with the last good template kept. The owner (one window in `vcx-shell`, many in `vcx-app`) hears back notes.
 
+use crate::problem::Problem;
 use crate::bridge::{self, FromPage};
 use crate::chart;
 use crate::composer;
@@ -86,7 +87,7 @@ pub enum Note {
     /// The session has no worker: the app starts one, then tells the pane `Message::Revive`.
     WorkerGone,
     /// The session `end` asked for ended: none; or why the worker kept it.
-    Ended(Option<String>),
+    Ended(Option<Problem>),
 }
 
 pub struct Options {
@@ -412,8 +413,8 @@ impl Pane {
     }
 
     /// Shows a notice now, or once the page is ready.
-    pub fn note(&mut self, text: String) {
-        self.notice(json!({"type": "notice", "text": text}));
+    pub fn note(&mut self, problem: impl Into<Problem>) {
+        self.notice(problem.into().notice());
     }
 
     fn notice(&mut self, message: Value) {

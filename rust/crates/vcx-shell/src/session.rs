@@ -1,5 +1,6 @@
 //! One session as the window sees it: a replica kept in step with the worker, turned into messages for the page.
 
+use crate::problem::Problem;
 use crate::link::{self, Command};
 use crate::summary::{self, Summary};
 use serde_json::{Value, json};
@@ -33,18 +34,18 @@ pub enum Message {
     Act { action: &'static str, params: Value },
     Connecting(u64),
     Worker(u64, Event),
-    Attached(u64, Result<Attachment, String>),
+    Attached(u64, Result<Attachment, Problem>),
     /// No worker listens on the session's socket: its owner starts one, then answers with `Revive`.
     WorkerGone,
     /// A worker was started again, for the saved conversation `resume` when there is one.
     Revive { resume: Option<String> },
-    Notice(String),
+    Notice(Problem),
     /// The menu a command answered, as the composer's text that opens it (`/model `).
     CommandQuery(String),
     /// Ends the session, then says so with `Output::Ended`.
     End,
     /// Why the worker kept the session it was asked to end; none once it ended.
-    Ended(Option<String>),
+    Ended(Option<Problem>),
     Close,
 }
 
@@ -67,7 +68,7 @@ pub enum Output {
     /// The session has no worker: the owner starts one and answers with `Message::Revive`.
     WorkerGone,
     /// The session asked to end did: none; or why the worker kept it.
-    Ended(Option<String>),
+    Ended(Option<Problem>),
 }
 
 pub struct Handle {
@@ -227,17 +228,17 @@ impl<E: Fn(Output)> Session<E> {
                 self.connection = connection;
                 self.attached = false;
                 self.replica.detach();
-                self.link_is("reconnecting", CONNECTING);
+                self.link_is("reconnecting", CONNECTING, "");
             }
             Message::Worker(connection, event) if connection == self.connection => self.worker(event),
             Message::Worker(..) => {}
             Message::Attached(connection, _) if connection != self.connection => {}
             Message::Attached(connection, Ok(_)) if self.dropped == Some(connection) => self.ask(Command::Connect),
             Message::Attached(_, Ok(attachment)) => self.attach(&attachment),
-            Message::Attached(_, Err(problem)) => self.link_is("lost", &problem),
+            Message::Attached(_, Err(problem)) => self.link_is("lost", &problem.title, &problem.detail),
             Message::WorkerGone => (self.emit)(Output::WorkerGone),
             Message::Revive { resume } => self.ask(Command::Revive { resume }),
-            Message::Notice(text) => self.page(json!({"type": "notice", "text": text})),
+            Message::Notice(problem) => self.page(problem.notice()),
             Message::CommandQuery(query) => self.page(json!({"type": "commandQuery", "text": query})),
             Message::End => match &self.link {
                 Some(link) => drop(link.send(Command::End)),
@@ -279,7 +280,7 @@ impl<E: Fn(Output)> Session<E> {
                 Applied::Early | Applied::Stale => {}
             },
             Event::LeaseLost { .. } => (self.emit)(Output::Closed(TAKEN.into())),
-            Event::Swapping => self.link_is("reconnecting", SWAPPING),
+            Event::Swapping => self.link_is("reconnecting", SWAPPING, ""),
             Event::Disconnected if self.attached => {
                 self.attached = false;
                 self.replica.detach();
@@ -294,7 +295,7 @@ impl<E: Fn(Output)> Session<E> {
         if !self.replica.snapshot(attachment.revision, &attachment.state) {
             return self.resync();
         }
-        self.link_is("connected", "");
+        self.link_is("connected", "", "");
         self.full();
         self.chat_full();
         self.summarize();
@@ -334,8 +335,8 @@ impl<E: Fn(Output)> Session<E> {
         }
     }
 
-    fn link_is(&mut self, state: &str, detail: &str) {
-        let message = json!({"type": "link", "state": state, "detail": detail});
+    fn link_is(&mut self, state: &str, detail: &str, more: &str) {
+        let message = json!({"type": "link", "state": state, "detail": detail, "more": more});
         self.link_state = (state != "connected").then(|| message.clone());
         self.page(message);
     }

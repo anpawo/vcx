@@ -147,7 +147,7 @@ pub fn answer(message: &Value, cwd: &Path, attachments: &Path) -> Option<Value> 
         }
         "image" => Some(match save_image(attachments, text("name").unwrap_or_default(), text("data")?) {
             Ok(path) => image_attached(&message["id"], &path),
-            Err(problem) => json!({"type": "notice", "text": problem}),
+            Err(problem) => crate::problem::Problem::new("The picture was not attached", problem).notice(),
         }),
         "dropped" => {
             let paths: Vec<PathBuf> = message.get("paths")?.as_array()?.iter().filter_map(Value::as_str).map(PathBuf::from).collect();

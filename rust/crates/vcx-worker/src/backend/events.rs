@@ -18,11 +18,11 @@ impl SessionBackend {
             match message {
                 Incoming::Message(message) if self.loading.get() => self.buffered.borrow_mut().push(message),
                 Incoming::Message(message) => self.apply(message),
-                Incoming::Exited { reason } => {
+                Incoming::Exited { reason, clean } => {
                     if !self.closed.get() {
                         // Codex's stderr goes to the log; the adapters read theirs and say why themselves.
                         let log = self.log_path();
-                        let line = last_error_line(&log_tail(&log, self.log_start.get()));
+                        let line = if clean { None } else { last_error_line(&log_tail(&log, self.log_start.get())) };
                         let why = reason.trim_end_matches('.').trim_start_matches("The agent ");
                         let mut stopped = object(json!({"message": reason, "reason": why, "log": log.to_string_lossy()}));
                         if let Some(line) = line {

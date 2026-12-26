@@ -17,6 +17,7 @@ const API_RETRY: &str = "fixture:apiretry";
 const QUIET: &str = "fixture:quiet";
 const HOLDING: [&str; 6] = ["fixture:hold", APPROVE, API_RETRY, QUESTION, TWO_QUESTIONS, QUIET];
 const CRASH: &str = "fixture:crash";
+const CLEAN_EXIT: &str = "fixture:cleanexit";
 const DROPPED: &str = "fixture:dropped";
 const LIMIT: &str = "fixture:limit";
 const RATE_LIMIT: &str = "fixture:ratelimit";
@@ -58,7 +59,7 @@ impl Turn {
 }
 
 enum Failure {
-    Crash,
+    Exit(i32),
     Error(Value),
 }
 
@@ -85,7 +86,9 @@ fn failure(parameters: &Value) -> Option<Failure> {
     let handed_off = parameters["input"][0]["text"].as_str().is_some_and(|text| text.starts_with(HANDOFF));
     let error = |value: Value| Some(Failure::Error(value));
     if words.contains(CRASH) {
-        Some(Failure::Crash)
+        Some(Failure::Exit(CRASH_STATUS))
+    } else if words.contains(CLEAN_EXIT) {
+        Some(Failure::Exit(0))
     } else if words.contains(DROPPED) {
         error(json!({"message": "stream disconnected before completion: error sending request"}))
     } else if words.contains(LIMIT) && !handed_off {
@@ -109,10 +112,13 @@ fn signed_out() -> bool {
 }
 
 fn fail(thread: &str, turn: &str, failure: Failure) {
-    let Failure::Error(error) = failure else {
-        eprintln!("fatal: fixture crashed");
-        std::thread::sleep(LAST_WORDS);
-        std::process::exit(CRASH_STATUS);
+    let error = match failure {
+        Failure::Error(error) => error,
+        Failure::Exit(status) => {
+            eprintln!("fatal: fixture crashed");
+            std::thread::sleep(LAST_WORDS);
+            std::process::exit(status);
+        }
     };
     event("turn/started", thread, json!({"turn": {"id": turn}}));
     event("turn/completed", thread, json!({"turn": {"id": turn, "status": "failed", "error": error}}));

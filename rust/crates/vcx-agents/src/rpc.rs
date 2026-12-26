@@ -56,7 +56,8 @@ impl std::fmt::Display for AgentError {
 #[derive(Debug)]
 pub enum Incoming {
     Message(Inbound),
-    Exited { reason: String },
+    /// `clean`: with status 0, so nothing in its log says why.
+    Exited { reason: String, clean: bool },
 }
 
 type Waiter = oneshot::Sender<Result<Value, AgentError>>;
@@ -302,11 +303,12 @@ async fn read(inner: Rc<Inner>, mut stdout: impl AsyncRead + Unpin, mut process:
     };
     let code = status.and_then(|status| status.code());
     inner.exited.set(true);
+    let clean = reason.is_none() && code == Some(0);
     let reason = reason.unwrap_or_else(|| match code {
         Some(0) => "The agent exited.".to_owned(),
         Some(code) => format!("The agent exited with status {code}."),
         None => "The agent was stopped by a signal.".to_owned(),
     });
-    let _ = events.send(Incoming::Exited { reason });
+    let _ = events.send(Incoming::Exited { reason, clean });
 }
 

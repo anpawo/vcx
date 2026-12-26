@@ -260,8 +260,26 @@ pub fn log_tail(path: &Path, start: u64) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
+/// Terminal output without its terminal colours and cursor moves.
+pub fn plain(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' || chars.peek() != Some(&'[') {
+            out.push(c);
+            continue;
+        }
+        chars.next();
+        while chars.next_if(|c| ('0'..='?').contains(c)).is_some() {}
+        while chars.next_if(|c| (' '..='/').contains(c)).is_some() {}
+        chars.next_if(|c| ('@'..='~').contains(c));
+    }
+    out
+}
+
 /// The line of a log that names why the agent stopped: stack frames, Node's banner and warnings name no cause.
 pub fn last_error_line(text: &str) -> Option<String> {
+    let text = plain(text);
     let lines: Vec<&str> = text.lines().map(str::trim).filter(|line| {
         !line.is_empty() && !line.starts_with("at ") && !line.starts_with("Node.js v") && !line.starts_with("Warning:") && !line.chars().all(|c| "^~ ".contains(c))
     }).collect();
@@ -366,4 +384,21 @@ async fn read(inner: Rc<Inner>, mut stdout: impl AsyncRead + Unpin, mut process:
     let tail = inner.log.as_ref().map(|(path, start)| log_tail(path, *start)).unwrap_or_default();
     let crash = crash(code, signal, &tail, inner.log.as_ref().map(|(path, _)| path.as_path()));
     let _ = lines.send(Line::Exited { crash, log_tail: tail });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drops_terminal_colours_and_cursor_moves() {
+        assert_eq!(plain("\u{1b}[1;32mok\u{1b}[0m \u{1b}[2K\u{1b}[?25lgo"), "ok go");
+    }
+
+    #[test]
+    fn names_the_last_error_without_its_colours() {
+        let log = "\u{1b}[31mERROR\u{1b}[0m \u{1b}[2mrouter\u{1b}[0m: refused\nbye\n";
+
+        assert_eq!(last_error_line(log).as_deref(), Some("ERROR router: refused"));
+    }
 }

@@ -83,7 +83,7 @@ fn an_adopted_agent_goes_on_from_the_unfinished_line_to_its_exit() {
 
     assert_eq!(first, "turn/started", "the bytes read before the exec and the ones after make one line");
     assert_eq!(answer.unwrap(), json!({"asked": true}), "request ids go on where the previous image stopped");
-    assert!(matches!(end, Some(Incoming::Exited { ref reason }) if reason == "The agent exited with status 7."), "{end:?}");
+    assert!(matches!(end, Some(Incoming::Exited { ref reason, clean: false }) if reason == "The agent exited with status 7."), "{end:?}");
 }
 
 #[test]

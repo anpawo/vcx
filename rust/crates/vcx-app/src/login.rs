@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
+use vcx_agents::process::plain;
 use vcx_config::provider::{Login, Token, names_a_profile, withheld};
 use vcx_config::{Account, Provider, SettingsFile};
 
@@ -155,23 +156,6 @@ fn add_token_account(settings: &SettingsFile, provider: Provider, id: &str, endi
     }).map(drop)
 }
 
-/// The login's output without its terminal colours and cursor moves.
-fn plain(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c != '\u{1b}' || chars.peek() != Some(&'[') {
-            out.push(c);
-            continue;
-        }
-        chars.next();
-        while chars.next_if(|c| ('0'..='?').contains(c)).is_some() {}
-        while chars.next_if(|c| (' '..='/').contains(c)).is_some() {}
-        chars.next_if(|c| ('@'..='~').contains(c));
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,10 +251,5 @@ mod tests {
         std::fs::remove_dir_all(&folder).unwrap();
         assert_eq!((added.name.as_str(), added.provider, added.home, added.enabled), ("Claude account 2", Provider::Claude, None, true));
         assert_eq!(settings.account_token_ending("T1").as_deref(), Some("-123"));
-    }
-
-    #[test]
-    fn drops_terminal_colours_and_cursor_moves() {
-        assert_eq!(plain("\u{1b}[1;32mok\u{1b}[0m \u{1b}[2K\u{1b}[?25lgo"), "ok go");
     }
 }

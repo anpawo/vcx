@@ -183,5 +183,5 @@ fn fails_a_pending_request_when_the_agent_exits() {
     });
 
     assert_eq!(outcome.0.unwrap_err().message, "The agent disconnected.");
-    assert!(matches!(outcome.1, Some(Incoming::Exited { reason }) if reason == "The agent exited with status 3."));
+    assert!(matches!(outcome.1, Some(Incoming::Exited { reason, clean: false }) if reason == "The agent exited with status 3."));
 }

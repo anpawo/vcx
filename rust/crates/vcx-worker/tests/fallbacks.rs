@@ -152,6 +152,18 @@ fn restarts_a_crashed_agent_once_and_names_its_last_error_from_its_log() {
 }
 
 #[test]
+fn names_no_error_for_an_agent_that_exited_cleanly() {
+    let worker = codex("clean-exit", json!({}));
+    let mut held = held(&worker);
+
+    send(&mut held, "fixture:cleanexit");
+    held.follow(noticed("Codex stopped (exited). Restarted it, context kept."));
+
+    let state = held.replica.state().unwrap();
+    assert!(!state.items.values().any(|item| format!("{item:?}").contains("Last error")));
+}
+
+#[test]
 fn starts_a_new_claude_conversation_when_the_saved_one_cannot_be_resumed() {
     let flag = std::env::temp_dir().join(format!("vcx-resume-failed-{}", std::process::id()));
     let _ = std::fs::remove_file(&flag);

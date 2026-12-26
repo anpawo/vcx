@@ -25,7 +25,7 @@ pub fn run(_: &[String]) -> ExitCode {
     let answers = BufReader::new(agent.stdout.take().unwrap());
     let opening = Arc::new(Mutex::new(HashSet::new()));
     let (asked, shared) = (Arc::clone(&opening), folder);
-    std::thread::spawn(move || {
+    let relay = std::thread::spawn(move || {
         for line in answers.lines().map_while(Result::ok) {
             println!("{}", answer(&line.replace(OWN, SHOWN), &asked, &shared));
         }
@@ -42,10 +42,9 @@ pub fn run(_: &[String]) -> ExitCode {
         }
     }
     drop(requests);
-    // Left to the relay, which exits with the agent.
-    loop {
-        std::thread::park();
-    }
+    // The relay exits with the agent. It comes back here only when it panicked, on an answer the killed worker no longer reads.
+    let _ = relay.join();
+    ExitCode::FAILURE
 }
 
 fn answer(line: &str, opening: &Mutex<HashSet<String>>, folder: &Path) -> String {

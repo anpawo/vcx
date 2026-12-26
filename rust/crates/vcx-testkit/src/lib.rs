@@ -22,6 +22,8 @@ const PRIVATE_FOLDER: u32 = 0o700;
 const APPS_AT_ONCE: usize = 4;
 const APP_SLOTS: &str = "/tmp/vcx-rust-app-slots";
 const SLOT_POLL: Duration = Duration::from_millis(100);
+const RUNS: &str = "/tmp";
+const RUN_PREFIX: &str = "vcx-rust-";
 
 /// Written into a worker's folder once its process has ended, with its exit code: a test reads an exit from
 /// `Target.directory` alone, where `kill(pid, 0)` would still find the child until it is reaped.
@@ -34,6 +36,7 @@ pub fn has_exited(directory: &Path) -> bool {
 /// Waits for one of the `APPS_AT_ONCE` places, held until the file drops. The lock goes with its process, so a killed
 /// run leaves none taken.
 pub fn app_slot() -> fs::File {
+    sweep_once();
     fs::create_dir_all(APP_SLOTS).unwrap();
     let places: Vec<fs::File> = (0..APPS_AT_ONCE).map(|place| fs::File::options().create(true).append(true).open(Path::new(APP_SLOTS).join(place.to_string())).unwrap()).collect();
     loop {
@@ -42,6 +45,31 @@ pub fn app_slot() -> fs::File {
         }
         std::thread::sleep(SLOT_POLL);
     }
+}
+
+/// Stops what a killed test run left behind and removes its folders: its `Drop`s never ran, and its workers and apps
+/// lead sessions of their own, so they outlive it.
+pub fn sweep_dead_runs() {
+    for folder in fs::read_dir(RUNS).into_iter().flatten().flatten() {
+        let name = folder.file_name().to_string_lossy().into_owned();
+        let Some(owner) = name.strip_prefix(RUN_PREFIX).and_then(|rest| rest.split('-').next()?.parse().ok()) else { continue };
+        if is_running(owner) {
+            continue;
+        }
+        let _ = Command::new("/usr/bin/pkill").args(["-KILL", "-f", &format!("/{name}/")]).status();
+        let _ = fs::remove_dir_all(folder.path());
+    }
+}
+
+fn is_running(pid: libc::pid_t) -> bool {
+    // SAFETY: signal 0 only asks whether the process exists.
+    let found = unsafe { libc::kill(pid, 0) } == 0;
+    found || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
+}
+
+fn sweep_once() {
+    static SWEEP: Once = Once::new();
+    SWEEP.call_once(sweep_dead_runs);
 }
 
 /// The worker under test, in a folder of its own. With a history file, the fixture agent keeps its turns
@@ -158,6 +186,7 @@ impl Process {
 
 // Unix socket paths are capped near 104 bytes, so the folder sits in /tmp.
 fn private_folder(kind: &str, name: &str) -> PathBuf {
+    sweep_once();
     let directory = PathBuf::from(format!("/tmp/vcx-{kind}-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&directory);
     fs::create_dir(&directory).unwrap();

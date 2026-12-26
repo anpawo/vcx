@@ -4,7 +4,7 @@
 //!
 //! Opt-in: every check spends his quota (one very short prompt per turn) and needs his signed-in accounts.
 //!   VCX_REAL_AGENTS=1 ~/.local/bin/build-stack cargo test -j 2 -p vcx-worker --test real_agents -- --ignored --test-threads 1
-//! The live update starts from `VCX_REAL_OLD_WORKER`, else the worker of the installed `VCX Rust.app`, and updates to
+//! The live update starts from `VCX_REAL_OLD_WORKER`, else the worker of the installed `VCX.app`, and updates to
 //! this build. Each worker runs in its own folder under `target/real-run`: its config, state, runtime and temporary
 //! folders are there, his home is his (the agents read their own sign-in), and nothing of the installed app is touched.
 
@@ -22,7 +22,7 @@ use vcx_testkit::session_id;
 
 const SWITCH: &str = "VCX_REAL_AGENTS";
 const OLD_WORKER: &str = "VCX_REAL_OLD_WORKER";
-const INSTALLED_WORKER: &str = "Applications/VCX Rust.app/Contents/MacOS/vcx-worker";
+const INSTALLED_WORKER: &str = "Applications/VCX.app/Contents/MacOS/vcx-worker";
 /// A real agent starts, reads its catalog and answers a one-word prompt well within this on a loaded Mac.
 const TURN_WAIT: Duration = Duration::from_secs(240);
 const SOCKET_WAIT: Duration = Duration::from_secs(20);

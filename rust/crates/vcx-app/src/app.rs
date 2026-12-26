@@ -38,7 +38,7 @@ use vcx_shell::pane::{Note, Pane, PaneEvent};
 use vcx_shell::session::Message;
 use vcx_shell::summary::Summary;
 
-pub const ALREADY_RUNNING: &str = "Another VCX Rust app holds this state folder.";
+pub const ALREADY_RUNNING: &str = "Another VCX app holds this state folder.";
 /// The page's find bar (`template/find.js`), closed when open, opened otherwise.
 const TOGGLE_FIND: &str = "window.vcxFind && (document.getElementById('find').hidden ? vcxFind.open() : vcxFind.close())";
 
@@ -228,7 +228,7 @@ pub fn run(options: Options) -> Result<Infallible, String> {
         event_loop.set_activate_ignoring_other_apps(false);
     }
     // The Edit menu is what carries ⌘C, ⌘V, ⌘X, ⌘A and ⌘Z to the web view.
-    let mtm = objc2_foundation::MainThreadMarker::new().ok_or("VCX Rust runs on the main thread.")?;
+    let mtm = objc2_foundation::MainThreadMarker::new().ok_or("VCX runs on the main thread.")?;
     vcx_shell::menu::install(mtm);
     if !options.windowless {
         placement::show_icon(mtm);

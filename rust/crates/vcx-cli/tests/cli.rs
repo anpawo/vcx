@@ -285,7 +285,7 @@ fn lists_the_windows_of_running_apps_one_per_line() {
 fn says_when_no_window_is_open() {
     let root = scratch();
 
-    assert_eq!(ran(Command::Sessions, &context(&root), "").out, "No VCX Rust window is open.\n");
+    assert_eq!(ran(Command::Sessions, &context(&root), "").out, "No VCX window is open.\n");
 }
 
 #[test]
@@ -383,5 +383,5 @@ fn says_no_app_runs_when_the_socket_does_not_answer() {
 
     let sent = ran(Command::Send { to: "x".into(), from: None, text: "hi".into() }, &context(&root), "");
 
-    assert_eq!(sent.err, "vcx-rust: No VCX Rust app is running.\n");
+    assert_eq!(sent.err, "vcx-rust: No VCX app is running.\n");
 }

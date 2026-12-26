@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use vcx_config::{Homes, Provider};
 
-pub const VERSION: &str = concat!("vcx-rust ", env!("CARGO_PKG_VERSION"), " (VCX Rust)");
+pub const VERSION: &str = concat!("vcx-rust ", env!("CARGO_PKG_VERSION"), " (VCX)");
 /// The control socket's version.
 pub const PROTOCOL: u32 = 1;
 pub const USAGE_CODE: u8 = 2;
@@ -111,7 +111,7 @@ fn session_action(context: &Context, request: Value, out: &mut dyn Write) -> Res
 fn sessions(context: &Context, out: &mut dyn Write) -> Result<(), String> {
     let listed = fleet::list(&context.homes.fleet());
     if listed.is_empty() {
-        return say(out, "No VCX Rust window is open.");
+        return say(out, "No VCX window is open.");
     }
     for session in listed {
         let id: String = session.id.chars().take(8).collect();

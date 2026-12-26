@@ -54,26 +54,26 @@ mod tests {
     use super::*;
 
     fn asked(open: Open) -> Vec<String> {
-        words(&open, Path::new("/Applications/VCX Rust.app")).into_iter().map(|word| word.into_string().unwrap()).collect()
+        words(&open, Path::new("/Applications/VCX.app")).into_iter().map(|word| word.into_string().unwrap()).collect()
     }
 
     #[test]
     fn asks_for_the_app_in_the_background_with_the_prompt_after_its_folder() {
         let open = Open { cwd: "/work".into(), prompt: "-p is a flag".into(), ..Open::default() };
 
-        assert_eq!(asked(open), ["-n", "-g", "-a", "/Applications/VCX Rust.app", "--args", "--cwd", "/work", "--", "-p is a flag"]);
+        assert_eq!(asked(open), ["-n", "-g", "-a", "/Applications/VCX.app", "--args", "--cwd", "/work", "--", "-p is a flag"]);
     }
 
     #[test]
     fn asks_for_the_app_in_front_when_focus_is_given() {
         let open = Open { cwd: "/work".into(), focus: true, resume: Some("last".into()), ..Open::default() };
 
-        assert_eq!(asked(open), ["-n", "-a", "/Applications/VCX Rust.app", "--args", "--cwd", "/work", "--resume", "last", "--focus"]);
+        assert_eq!(asked(open), ["-n", "-a", "/Applications/VCX.app", "--args", "--cwd", "/work", "--resume", "last", "--focus"]);
     }
 
     #[test]
     fn answers_to_vcx_alone() {
         assert!(is_called("vcx") && is_called("/Users/user/.local/bin/vcx"));
-        assert!(!is_called("/Applications/VCX Rust.app/Contents/MacOS/vcx-rust"));
+        assert!(!is_called("/Applications/VCX.app/Contents/MacOS/vcx-rust"));
     }
 }

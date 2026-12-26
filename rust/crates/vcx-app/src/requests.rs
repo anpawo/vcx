@@ -143,7 +143,7 @@ fn opened(session_id: &str) -> Value {
 /// A check of a menu item's action: windowless only, as a click in the menu bar is his.
 fn press_menu_item(app: &App, item: &Value) -> Result<Value, String> {
     if !app.windowless {
-        return Err("Only a windowless VCX Rust presses its menu items on request.".into());
+        return Err("Only a windowless VCX presses its menu items on request.".into());
     }
     let title = item["title"].as_str().ok_or("menu takes the title of an item.")?;
     let mtm = objc2_foundation::MainThreadMarker::new().ok_or("Menus live on the main thread.")?;
@@ -153,7 +153,7 @@ fn press_menu_item(app: &App, item: &Value) -> Result<Value, String> {
 /// A check of the freeze watchdog: the main thread spins, as in a freeze, for at most `STALL_LIMIT`.
 fn stall_main_thread(app: &App, stall: &Value) -> Result<Value, String> {
     if !app.windowless {
-        return Err("Only a windowless VCX Rust stalls on purpose.".into());
+        return Err("Only a windowless VCX stalls on purpose.".into());
     }
     let seconds = stall["seconds"].as_f64().filter(|seconds| (0.0..=STALL_LIMIT.as_secs_f64()).contains(seconds)).ok_or("stall takes seconds, at most 10.")?;
     let until = Instant::now() + Duration::from_secs_f64(seconds);
@@ -166,7 +166,7 @@ fn stall_main_thread(app: &App, stall: &Value) -> Result<Value, String> {
 /// A check that something redraws on its own: from here on no tick can be what redrew it.
 fn hold_ticks(app: &mut App) -> Result<Value, String> {
     if !app.windowless {
-        return Err("Only a windowless VCX Rust holds its ticks.".into());
+        return Err("Only a windowless VCX holds its ticks.".into());
     }
     app.ticks_held = true;
     Ok(json!({"held": true}))
@@ -175,7 +175,7 @@ fn hold_ticks(app: &mut App) -> Result<Value, String> {
 /// Only a windowless app, a check's, runs a script it is handed: a page he works in takes none from outside.
 fn page(app: &App, evaluate: &Value) -> Result<u64, String> {
     if !app.windowless {
-        return Err("Only a windowless VCX Rust runs a page script.".into());
+        return Err("Only a windowless VCX runs a page script.".into());
     }
     if !evaluate["script"].is_string() {
         return Err("evaluate takes a script.".into());
@@ -203,7 +203,7 @@ fn find(app: &App, key: &str) -> Result<u64, String> {
 /// The window a request names, `self` being the caller's own, found by the agent thread it runs in.
 fn addressed(app: &App, key: &Value, request: &Value) -> Result<u64, String> {
     match key.as_str().unwrap_or_default() {
-        "self" => caller(app, request).ok_or_else(|| "The caller runs in no VCX Rust window.".into()),
+        "self" => caller(app, request).ok_or_else(|| "The caller runs in no VCX window.".into()),
         key => find(app, key),
     }
 }

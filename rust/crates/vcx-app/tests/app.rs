@@ -1100,7 +1100,7 @@ fn closes_the_front_session_on_command_q_and_offers_the_file_menu() {
     assert_eq!(on_q, [&json!({"title": "Close Session", "key": "q", "action": "closeWindow:"})], "{menus}");
     let on_k: Vec<&Value> = application.iter().filter(|item| item["key"] == "k").collect();
     assert_eq!(on_k, [&json!({"title": "Close Session", "key": "k", "action": "closeNow:", "hidden": true})], "{menus}");
-    assert_eq!(application[0], json!({"title": "About Vibe Code X", "key": "", "action": "orderFrontStandardAboutPanel:"}), "{menus}");
+    assert_eq!(application[0], json!({"title": "About VCX", "key": "", "action": "orderFrontStandardAboutPanel:"}), "{menus}");
     assert!(application.iter().all(|item| item["action"] != "terminate:"), "{menus}");
     let file = items("File");
     let file: Vec<(&str, &str)> = file.iter().map(|item| (item["title"].as_str().unwrap(), item["action"].as_str().unwrap())).collect();
@@ -1141,8 +1141,8 @@ fn says_no_window_is_open_when_no_app_runs() {
     let listed = run.cli(&["--sessions"]);
     let sent = run.cli(&["--send", "anyone", "hello"]);
 
-    assert_eq!(text(&listed).trim(), "No VCX Rust window is open.");
-    assert!(!sent.status.success() && text(&sent).contains("No VCX Rust app is running."), "{}", text(&sent));
+    assert_eq!(text(&listed).trim(), "No VCX window is open.");
+    assert!(!sent.status.success() && text(&sent).contains("No VCX app is running."), "{}", text(&sent));
 }
 
 #[test]
@@ -1688,7 +1688,7 @@ fn reads_its_settings_file_and_says_what_is_wrong_in_it() {
 
 /// `vcx` as it is installed: a link to the binary of an app bundle, its `open` starting the app windowless.
 fn installed_command(run: &Run) -> impl Fn(&[&str]) -> Output {
-    let programs = run.root.join("VCX Rust.app/Contents/MacOS");
+    let programs = run.root.join("VCX.app/Contents/MacOS");
     fs::create_dir_all(&programs).unwrap();
     fs::copy(run.command().get_program(), programs.join("vcx-rust")).unwrap();
     let link = run.root.join("vcx");
@@ -1718,7 +1718,7 @@ fn the_vcx_command_opens_windows_in_one_app_and_answers_every_command() {
     let set = vcx(&["--set-dir", ids[1], moved.to_str().unwrap()]);
     let (version, refused) = (vcx(&["--version"]), vcx(&["--nope"]));
 
-    assert!(none.contains("No VCX Rust window is open."), "{none}");
+    assert!(none.contains("No VCX window is open."), "{none}");
     assert!(opened.status.success(), "{}", text(&opened));
     assert_eq!(windows(&both).iter().map(|window| window["cwd"].as_str().unwrap()).collect::<std::collections::BTreeSet<_>>(), [first.to_str().unwrap(), second.to_str().unwrap()].into());
     assert!(["Sent to", "Queued for"].iter().any(|start| text(&sent).starts_with(start)), "{}", text(&sent));

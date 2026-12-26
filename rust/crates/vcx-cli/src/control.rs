@@ -17,7 +17,7 @@ pub fn ask(socket: &Path, body: &Value) -> Option<Value> {
 
 /// `ask`, with what went wrong when no answer came.
 pub fn try_ask(socket: &Path, body: &Value) -> Result<Value, String> {
-    let mut stream = UnixStream::connect(socket).map_err(|_| "No VCX Rust app is running.".to_owned())?;
+    let mut stream = UnixStream::connect(socket).map_err(|_| "No VCX app is running.".to_owned())?;
     let line = (|| {
         stream.set_read_timeout(Some(CLIENT_WAIT))?;
         stream.write_all(format!("{body}\n").as_bytes())?;

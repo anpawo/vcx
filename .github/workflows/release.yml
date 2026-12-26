@@ -40,7 +40,7 @@ jobs:
       - name: Zip
         run: |
           mkdir out
-          app="dist/VCX Rust.app"
+          app="dist/VCX.app"
           version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
           minimum=$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")
           # ditto, not zip: it keeps the signature intact.

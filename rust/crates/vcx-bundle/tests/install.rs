@@ -53,7 +53,7 @@ impl Scratch {
     }
 
     fn bundle(&self) -> PathBuf {
-        self.root.join("Applications/VCX Rust.app")
+        self.root.join("Applications/VCX.app")
     }
 
     fn worker(&self) -> PathBuf {

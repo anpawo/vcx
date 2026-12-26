@@ -28,7 +28,7 @@ and instruction files apply as they do in the terminal; the sidebar lists them.
 
 The [latest release](https://github.com/anpawo/vcx/releases/latest) holds the app, built from `main` for Apple Silicon. From the sources:
 
-In `rust/`, `cargo bundle --install` builds the app into `~/Applications/VCX Rust.app` (shown as "Vibe Code X") and puts the
+In `rust/`, `cargo bundle --install` builds the app into `~/Applications/VCX.app` and puts the
 `vcx` command in `~/.local/bin`. Run again, it upgrades what changed and leaves the rest alone; name a part to upgrade
 only that one:
 

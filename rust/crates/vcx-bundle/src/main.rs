@@ -1,8 +1,8 @@
-//! `cargo bundle` builds VCX as `dist/VCX Rust.app`, shown as "Vibe Code X". Nothing here launches it.
+//! `cargo bundle` builds VCX as `dist/VCX.app`. Nothing here launches it.
 //!
 //! `cargo bundle --webstone` builds a separate preview under dist without installing or signalling VCX.
 //!
-//! `cargo bundle --install [page] [worker] [app]` upgrades the named parts of `~/Applications/VCX Rust.app`, all three
+//! `cargo bundle --install [page] [worker] [app]` upgrades the named parts of `~/Applications/VCX.app`, all three
 //! when none is named, each without rebuilding or restarting the others:
 //! - `page`: the template folder, copied outside the signed bundle (`Homes::page`), which the running app's windows
 //!   reload live.

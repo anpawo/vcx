@@ -26,7 +26,7 @@ pub fn read(text: &str) -> Local {
     match verb.as_str() {
         "/login" => login_command(argument),
         "/quit" => Local::Close,
-        _ => Local::Notice(format!("{verb} is not in VCX Rust yet.")),
+        _ => Local::Notice(format!("{verb} is not in VCX yet.")),
     }
 }
 
@@ -111,6 +111,6 @@ mod tests {
         let (quit, named) = ([read("/quit"), read("/QUIT"), read("/vcx:quit")], read("/attach"));
 
         assert_eq!(quit, [Local::Close, Local::Close, Local::Close]);
-        assert_eq!(named, Local::Notice("/attach is not in VCX Rust yet.".into()));
+        assert_eq!(named, Local::Notice("/attach is not in VCX yet.".into()));
     }
 }

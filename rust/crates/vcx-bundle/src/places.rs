@@ -16,7 +16,7 @@ pub struct Edition {
 const ENVIRONMENT: &str = "    <key>LSEnvironment</key><dict><key>MallocSpaceEfficient</key><string>1</string></dict>\n";
 
 pub const STANDARD: Edition = Edition {
-    name: "VCX Rust", shown: "Vibe Code X", identifier: "com.mr.vcx.rust", environment: ENVIRONMENT, local_command: false, cargo: &[],
+    name: "VCX", shown: "VCX", identifier: "com.mr.vcx.rust", environment: ENVIRONMENT, local_command: false, cargo: &[],
 };
 
 pub const PREVIEW: Edition = Edition {

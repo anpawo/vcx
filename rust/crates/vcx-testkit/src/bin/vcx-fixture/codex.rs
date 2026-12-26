@@ -19,7 +19,7 @@
 //! `.codex` in the test worker's `VCX_RUNTIME_HOME`, never his own; with neither, both lists are empty.
 //! `fixture:edit:<absolute path>` writes that file and reports it as a fileChange item before the turn's tool.
 //! `fixture:cd:<absolute path>` reports a finished `cd '<path>'` command before the turn's tool. `fixture:echo` answers
-//! with the JSON of the turn's `cwd` and its whole input text.
+//! with the JSON of the turn's `cwd` and its whole input text; `fixture:asks` ends its answer on a Next question.
 //! A `routing-timeout` file in the test worker's `VCX_RUNTIME_HOME` fails the next thread/start or thread/resume once, as
 //! Codex's workspace routing does when it times out, and is removed.
 //! A `no-login` file there refuses the next agent's `initialize` once, as an agent whose sign-in check fails.

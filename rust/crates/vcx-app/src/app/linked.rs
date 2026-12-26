@@ -32,15 +32,15 @@ impl Linked {
         self.summary.as_ref().map(tasks::name).unwrap_or_else(|| self.entry.detached.clone().unwrap_or_default())
     }
 
-    /// Ran since it was linked, has answered since, and nothing of it runs or waits: the host keeps its reports.
+    /// Ran since it was linked, has answered since, and nothing of it runs, waits or asks him: the host keeps its reports.
     fn finished(&self) -> bool {
         let idle = self.summary.as_ref().is_some_and(|summary| summary.state == "ready" && !summary.draft);
-        !self.ending && idle && self.output.answer.is_some() && self.ran_after.as_ref().is_some_and(|before| *before != self.output.answer)
+        !self.ending && idle && self.question().is_none() && self.output.answer.is_some() && self.ran_after.as_ref().is_some_and(|before| *before != self.output.answer)
     }
 
-    /// The question its last reply left for him, unless it is closing: its reply then stays in the host's chat.
+    /// The question its last reply left for him.
     fn question(&self) -> Option<&str> {
-        self.summary.as_ref().filter(|_| !self.ending)?.latest.as_ref()?.question.as_deref()
+        self.summary.as_ref()?.latest.as_ref()?.question.as_deref()
     }
 
     fn reports(&self) -> impl Iterator<Item = Message> {
@@ -277,15 +277,12 @@ impl App {
         }
     }
 
-    /// A linked session is kept only while it works: once its work ends it closes, its last reply and tasks left on
-    /// the host, and `--resume native:<recordId>` brings it back.
+    /// A linked session is kept only while it works or asks him something: once its work ends it closes, its last reply
+    /// and tasks left on the host, and `--resume native:<recordId>` brings it back.
     fn end_if_finished(&mut self, key: u64) {
         let Some(link) = self.linked.get_mut(&key).filter(|link| link.finished()) else { return };
         link.ending = true;
         link.handle.send(Message::End);
-        if let Some(host) = self.linked[&key].entry.linked_to.as_deref() {
-            self.show_linked_sessions(host);
-        }
     }
 
     fn linked_ended(&mut self, key: u64, problem: Option<vcx_shell::problem::Problem>) {
@@ -293,9 +290,6 @@ impl App {
         if let Some(problem) = problem {
             eprintln!("vcx-rust: a finished linked session stays open: {problem}");
             (link.ending, link.ran_after) = (false, None);
-            if let Some(host) = self.linked[&key].entry.linked_to.as_deref() {
-                self.show_linked_sessions(host);
-            }
             return;
         }
         let Linked { entry, handle, .. } = self.linked.remove(&key).expect("a matched link exists");

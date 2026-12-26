@@ -1236,6 +1236,28 @@ fn links_live_sessions_only_shows_the_host_and_routes_questions_and_reports() {
 }
 
 #[test]
+fn keeps_a_linked_session_that_ends_on_a_question_until_it_is_answered() {
+    let worker = vcx_testkit::built_worker();
+    let mut run = Run::on("linked-question", &worker);
+    let folder = run.folder("sweep");
+    run.start(&["--cwd", folder.to_str().unwrap(), "S14 sweep"]);
+    let host = windows(&run.wait_for(|report| windows(report).len() == 1 && drew_turns(&windows(report)[0], 1)))[0]["sessionId"].as_str().unwrap().to_owned();
+    let page = |script: &str| run.ask(&json!({"evaluate": {"to": host, "script": script}})).and_then(|answer| answer["result"].as_str().map(str::to_owned));
+    let linked = || serde_json::from_slice::<Vec<Value>>(&run.cli(&["--linked-sessions", &host]).stdout).unwrap();
+    let question = "document.querySelector('.linked-question .prose')?.textContent || ''";
+
+    let started = run.cli(&["--start-linked", &host, folder.to_str().unwrap(), "fixture:asks"]);
+    assert!(started.status.success(), "{}", text(&started));
+    run.wait_for(|_| page(question).is_some_and(|text| text.contains("ship the band?")));
+    thread::sleep(HELD_FOR);
+    assert_eq!(linked().len(), 1, "closed with its question unanswered");
+
+    let id = linked()[0]["sessionId"].as_str().unwrap().to_owned();
+    assert!(run.cli(&["--send", &id, "--from", &host, "fixture:echo yes, ship it"]).status.success());
+    run.wait_for(|_| linked().is_empty());
+}
+
+#[test]
 fn links_an_existing_claude_session_and_delivers_follow_ups_to_it() {
     let worker = vcx_testkit::built_worker();
     let mut run = Run::on("linked-claude", &worker);

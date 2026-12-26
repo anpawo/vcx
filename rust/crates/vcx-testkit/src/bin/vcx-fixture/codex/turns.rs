@@ -28,6 +28,8 @@ const HEAVY: &str = "fixture:heavy:";
 const EDIT: &str = "fixture:edit:";
 const CD: &str = "fixture:cd:";
 const ECHO: &str = "fixture:echo";
+const ASKS: &str = "fixture:asks";
+const ASKING_ANSWER: &str = "⟶ Fixed.\n\n⟶ Next: ship the band?";
 const OPENED: &str = "fixture:opened";
 const LAST_OPEN: &str = "fixture:lastopen";
 /// How a prompt handed to a fallback account starts.
@@ -125,6 +127,9 @@ fn answer(agent: &Agent, parameters: &Value, words: &str) -> String {
         let tools: Vec<&Value> = opened["dynamicTools"].as_array().into_iter().flatten().map(|tool| &tool["name"]).collect();
         let environment: Value = SESSION_FILES.iter().map(|name| ((*name).to_owned(), json!(std::env::var(name).ok()))).collect::<serde_json::Map<_, _>>().into();
         return json!({"developerInstructions": opened["developerInstructions"], "dynamicTools": tools, "environment": environment}).to_string();
+    }
+    if words.contains(ASKS) {
+        return ASKING_ANSWER.to_owned();
     }
     if words.contains(ECHO) {
         return json!({"cwd": parameters["cwd"], "input": words}).to_string();

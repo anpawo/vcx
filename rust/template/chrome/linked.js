@@ -4,6 +4,7 @@
 import { $, make } from '../dom.js';
 import { state } from './state.js';
 import { drawChat, openChat } from './linked-chat.js';
+import { drawLinkedQuestions, questionsDump } from './linked-questions.js';
 
 const PEEK_GAP_PX = 6;
 export const STATE_WORDS = { working: 'Working', pending: 'Pending action', waiting: 'Waiting on you', failed: 'Failed', fresh: 'Starting', ready: 'Ready' };
@@ -46,6 +47,7 @@ function chipFor(session) {
     nodes.set(session.id, chip);
   }
   chip.dataset.state = session.state;
+  chip.toggleAttribute('data-asks', Boolean(session.question));
   chip.lastChild.textContent = session.name;
   return chip;
 }
@@ -57,9 +59,10 @@ export function drawLinked() {
   const row = $('status-linked');
   if (chips.some((chip, at) => row.children[at] !== chip) || row.children.length !== chips.length) row.replaceChildren(...chips);
   drawPeek();
+  drawLinkedQuestions();
   drawChat();
 }
 
 export function linkedDump() {
-  return { names: [...$('status-linked').children].map(chip => chip.textContent), peek: $('linked-peek').classList.contains('on') ? $('linked-peek').innerText : null };
+  return { questions: questionsDump(), names: [...$('status-linked').children].map(chip => chip.textContent), peek: $('linked-peek').classList.contains('on') ? $('linked-peek').innerText : null };
 }

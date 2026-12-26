@@ -52,9 +52,18 @@ pub fn answer(markdown: &str) -> (String, Option<Vec<Value>>) {
     (html, tasks)
 }
 
+fn last_line(markdown: &str) -> Option<&str> {
+    markdown.lines().rev().map(str::trim).find(|line| !line.is_empty())
+}
+
+/// The question a reply ends on, drawn as its Next band.
+pub fn question(markdown: &str) -> Option<String> {
+    (ending(markdown) == Some("next")).then(|| last_line(markdown).map(to_html)).flatten()
+}
+
 /// The band a reply ends on: `next`, `waiting` or `done`.
 pub fn ending(markdown: &str) -> Option<&'static str> {
-    let last = markdown.lines().rev().find(|line| !line.trim().is_empty())?.trim();
+    let last = last_line(markdown)?;
     ANSWER_LINES.iter().find(|(prefix, _)| last.starts_with(prefix)).map(|(_, class)| *class).filter(|class| *class != "short")
 }
 

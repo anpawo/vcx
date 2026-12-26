@@ -446,7 +446,7 @@ mod tests {
 
     #[test]
     fn marks_only_the_receiving_window_current_and_gives_each_its_progress() {
-        let entries = [Entry { id: "A".into(), group: "/p".into(), sub: String::new(), task: "one".into(), state: "working", loose: None, progress: Some(0.4), latest: Some(Latest { ending: Some("next".into()), since: Some(5.0) }) }, Entry { id: "B".into(), group: "/q".into(), sub: "app".into(), task: "two".into(), state: "ready", loose: None, progress: None, latest: None }];
+        let entries = [Entry { id: "A".into(), group: "/p".into(), sub: String::new(), task: "one".into(), state: "working", loose: None, progress: Some(0.4), latest: Some(Latest { ending: Some("next".into()), since: Some(5.0), question: None }) }, Entry { id: "B".into(), group: "/q".into(), sub: "app".into(), task: "two".into(), state: "ready", loose: None, progress: None, latest: None }];
 
         let sent = message(&entries, "B", |id| id == "B");
 

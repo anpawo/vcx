@@ -2180,7 +2180,7 @@ fn an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waitin
     ]), "the waiting answer keeps its ending alone and the Done said with a task open gives way to the task's question")
 }
 
-const TESTS: [(&str, Test); 117] = [
+const TESTS: [(&str, Test); 118] = [
     ("a removed task leaves the panel and a later update brings it back", a_removed_task_leaves_the_panel_and_a_later_update_brings_it_back),
     ("an open task's question follows an answer that asks nothing and never a waiting band", an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waiting_band),
     ("shows research steps and updates them in the right sidebar", shows_research_steps_and_updates_them_in_the_right_sidebar),
@@ -2196,6 +2196,7 @@ const TESTS: [(&str, Test); 117] = [
     ("shows ready and the status bar of a connected session", shows_ready_and_the_status_bar_of_a_connected_session),
     ("wraps the status bar when the window is narrow", wraps_the_status_bar_when_the_window_is_narrow),
     ("shows linked sessions by name right of ready and their last lines on hover", shows_linked_sessions_by_name_right_of_ready_and_their_last_lines_on_hover),
+    ("shows a linked session question over the composer until it is answered", shows_a_linked_sessions_question_over_the_composer_until_it_is_answered),
     ("opens a linked session chat in a popup on click and shuts it on escape", opens_a_linked_sessions_chat_in_a_popup_on_click_and_shuts_it_on_escape),
     ("counts the window and its linked sessions and lists their subagents on hover", counts_the_window_and_its_linked_sessions_and_lists_their_subagents_on_hover),
     ("moves a chip up to the first row it fits and separates only chips of a row", moves_a_chip_up_to_the_first_row_it_fits_and_separates_only_chips_of_a_row),
@@ -2407,7 +2408,7 @@ fn shows_linked_sessions_by_name_right_of_ready_and_their_last_lines_on_hover(pa
 
     let row = page.eval("(() => { const s = document.getElementById('status-text').getBoundingClientRect(), l = document.getElementById('status-linked').getBoundingClientRect(), bar = document.getElementById('status').getBoundingClientRect(); return [Math.abs(s.top - l.top) < 4, Math.round(l.right) === Math.round(bar.right)]; })()")?;
     same(&row, json!([true, true]), "the names on the status line, at its right end")?;
-    same(&page.dump()?["linked"], json!({"names": ["Style invalidation", "Speed build"], "peek": null, "chat": null}), "only the names at rest")?;
+    same(&page.dump()?["linked"], json!({"questions": [], "names": ["Style invalidation", "Speed build"], "peek": null, "chat": null}), "only the names at rest")?;
     page.until("window.vcxChrome.dump().status", json!("Ready · 1 linked working"))?;
     same(&page.dump()?["tone"], json!("linked"), "a ready host purple while a linked session works")?;
 
@@ -2424,6 +2425,29 @@ fn shows_linked_sessions_by_name_right_of_ready_and_their_last_lines_on_hover(pa
     same(&page.dump()?["linked"]["names"], json!([]), "no names once the sessions end")?;
     page.until("window.vcxChrome.dump().status", json!("Ready"))?;
     same(&page.dump()?["tone"], json!("ready"), "green again once none is left")
+}
+
+fn shows_a_linked_sessions_question_over_the_composer_until_it_is_answered(page: &Page) -> Result<(), String> {
+    let question = vcx_model::markdown::question("⟶ Fixed.\n\n⟶ Next: should I check in `saved games` when the bot plays Giant Bomb and how often it goes off, to tell whether the card is weak or the bot wastes it?");
+    let sessions = |state: &str, question: Option<String>| json!({"type": "linkedSessions", "sessions": [
+        {"id": "A1", "name": "Greninja targets", "state": state, "lines": [], "question": question},
+        {"id": "B2", "name": "Energy test", "state": "pending", "lines": [], "question": null},
+    ]});
+    page.show(&demo()?)?;
+
+    page.deliver(sessions("ready", question))?;
+    page.settle()?;
+    same(&page.dump()?["linked"]["questions"], json!([{"name": "Greninja targets", "text": "should I check in saved games when the bot plays Giant Bomb and how often it goes off, to tell whether the card is weak or the bot wastes it?"}]), "the whole question under its session's name")?;
+    let placed = page.eval("(() => { const box = id => document.getElementById(id).getBoundingClientRect(); return [box('linked-questions').height > 40, box('linked-questions').bottom <= box('status').top, box('chips').bottom <= innerHeight]; })()")?;
+    same(&placed, json!([true, true, true]), "the band over the status line, the composer still in view")?;
+    picture(page, "linked-question.png")?;
+
+    page.click(".linked-question .card")?;
+    same(&page.wait_post("linkedChat")?, json!({"type": "linkedChat", "session": "A1", "open": true}), "its chat opened by a click")?;
+    page.deliver(sessions("working", None))?;
+    page.settle()?;
+    same(&page.dump()?["linked"]["questions"], json!([]), "no question once answered")?;
+    page.until("document.querySelectorAll('.linked-question').length", json!(0))
 }
 
 fn opens_a_linked_sessions_chat_in_a_popup_on_click_and_shuts_it_on_escape(page: &Page) -> Result<(), String> {

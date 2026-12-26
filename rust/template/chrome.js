@@ -22,6 +22,7 @@ import { drawKeys, pickShortcut } from './chrome/shortcuts.js';
 import { drawLogin, loginPanel } from './chrome/login.js';
 import { showNotice } from './chrome/notices.js';
 import { drawLinked, linkedDump, linkedPeek } from './chrome/linked.js';
+import { linkedQuestions } from './chrome/linked-questions.js';
 import { chatDump, chatPopup, takeChat } from './chrome/linked-chat.js';
 import { CAPABILITY_TITLES, keysPanel, shared, sheet, shown, state } from './chrome/state.js';
 
@@ -53,6 +54,7 @@ function place() {
   permission.hidden = true;
   status.before(permission);
   status.before(loginPanel());
+  status.before(linkedQuestions());
   const loading = loadingBar();
   const linked = make('span');
   linked.id = 'status-linked';

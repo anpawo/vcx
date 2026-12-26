@@ -38,6 +38,11 @@ impl Linked {
         !self.ending && idle && self.output.answer.is_some() && self.ran_after.as_ref().is_some_and(|before| *before != self.output.answer)
     }
 
+    /// The question its last reply left for him, unless it is closing: its reply then stays in the host's chat.
+    fn question(&self) -> Option<&str> {
+        self.summary.as_ref().filter(|_| !self.ending)?.latest.as_ref()?.question.as_deref()
+    }
+
     fn reports(&self) -> impl Iterator<Item = Message> {
         let name = self.name();
         let source = &self.entry.session_id;
@@ -278,6 +283,9 @@ impl App {
         let Some(link) = self.linked.get_mut(&key).filter(|link| link.finished()) else { return };
         link.ending = true;
         link.handle.send(Message::End);
+        if let Some(host) = self.linked[&key].entry.linked_to.as_deref() {
+            self.show_linked_sessions(host);
+        }
     }
 
     fn linked_ended(&mut self, key: u64, problem: Option<vcx_shell::problem::Problem>) {
@@ -285,6 +293,9 @@ impl App {
         if let Some(problem) = problem {
             eprintln!("vcx-rust: a finished linked session stays open: {problem}");
             (link.ending, link.ran_after) = (false, None);
+            if let Some(host) = self.linked[&key].entry.linked_to.as_deref() {
+                self.show_linked_sessions(host);
+            }
             return;
         }
         let Linked { entry, handle, .. } = self.linked.remove(&key).expect("a matched link exists");
@@ -332,7 +343,7 @@ impl App {
             let lines: Vec<Value> = preview[preview.len().saturating_sub(PEEK_LINES)..].iter()
                 .map(|(kind, text)| json!({"kind": kind, "text": text.chars().take(PEEK_LINE_CHARS).collect::<String>()}))
                 .collect();
-            json!({"id": link.entry.session_id, "name": link.name(), "state": summary.map_or("fresh", |summary| summary.state), "lines": lines})
+            json!({"id": link.entry.session_id, "name": link.name(), "state": summary.map_or("fresh", |summary| summary.state), "lines": lines, "question": link.question()})
         }).collect();
         win.pane.to_page(&json!({"type": "linkedSessions", "sessions": sessions}));
     }

@@ -6,6 +6,10 @@ struct Recognizer {
     /// The model refuses less than this.
     private static let shortestSamples = Stretch.sampleRate
 
+    /// The library's default, 4.5, corrected no more of his recordings than this, and a word favoured too much replaces
+    /// others.
+    private static let favour: Float = 2
+
     private let manager: AsrManager
 
     /// Downloads the model the first time; `progress` goes from 0 to 1 meanwhile.
@@ -13,6 +17,7 @@ struct Recognizer {
         let models = try await AsrModels.downloadAndLoad(version: .v3, progressHandler: { progress($0.fractionCompleted) })
         manager = AsrManager(config: .default)
         try await manager.loadModels(models)
+        await manager.setCustomVocabulary(Vocabulary.favoured.map { CustomVocabularyTerm(text: $0, weight: Self.favour) })
     }
 
     func hear(_ samples: [Float]) async throws -> Hearing {

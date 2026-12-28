@@ -93,8 +93,8 @@ public struct LiveTranscript: Sendable {
 
     private func joined(_ text: String) -> String {
         guard !text.isEmpty else { return "" }
-        guard !written.isEmpty else { return text }
-        return " " + (Stretch.closes(written) ? text : Self.continued(text))
+        guard !written.isEmpty else { return Vocabulary.corrected(text) }
+        return " " + Vocabulary.corrected(Stretch.closes(written) ? text : Self.continued(text))
     }
 
     /// Each stretch starts with a capital: taken off in the middle of a sentence, except on "I" and acronyms.

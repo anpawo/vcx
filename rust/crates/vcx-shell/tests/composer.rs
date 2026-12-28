@@ -1538,8 +1538,8 @@ fn keeps_only_copy_on_a_draft_no_channel_sends(page: &Page) -> Result<(), String
     check(shown["ticks"] == json!([]) && shown["copy"] == "Copy" && shown["editable"] == true && shown["mention"] == "", format!("{shown}"))
 }
 
-/// The page while he dictates: the words still corrected, underlined, and the button's state.
-const DICTATION: &str = "({ said: document.querySelector('#composer .marks .said')?.textContent ?? null, on: document.getElementById('dictate').classList.contains('on') })";
+/// Whether the button says the page listens.
+const LISTENING: &str = "document.getElementById('dictate').classList.contains('on')";
 
 fn heard(page: &Page, settled: &str, live: &str) -> Result<(), String> {
     page.deliver(json!({"type": "dictation", "settled": settled, "live": live}))
@@ -1557,13 +1557,13 @@ fn writes_at_the_caret_what_he_dictates_and_corrects_it_as_he_speaks(page: &Page
     page.value("Note: Fais un coche end")?;
     heard(page, "Fais un push.", " Puis")?;
     page.value("Note: Fais un push. Puis end")?;
-    let speaking = page.eval(DICTATION)?;
+    let speaking = page.eval(LISTENING)?;
     heard(page, " Puis relance.", "")?;
     page.deliver(json!({"type": "dictation", "state": "done"}))?;
 
-    let ended = page.eval(DICTATION)?;
+    let ended = page.eval(LISTENING)?;
     page.value("Note: Fais un push. Puis relance. end")?;
-    check(speaking == json!({"said": " Puis", "on": true}) && ended == json!({"said": null, "on": false}), format!("{speaking} then {ended}"))
+    check(speaking == true && ended == false, format!("{speaking} then {ended}"))
 }
 
 fn keeps_what_he_types_over_the_words_being_dictated(page: &Page) -> Result<(), String> {

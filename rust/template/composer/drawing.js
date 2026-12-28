@@ -72,13 +72,7 @@ function drawMarks() {
     const end = match.index + match[0].length;
     spans.push({ at: match.index, end, node: make('span', /\s/.test(text[end] || '') ? 'locked' : 'command', match[0]) });
   }
-  const arrivals = arriving(text), said = shared.dictated;
-  if (said && said.end > said.start) {
-    for (let at = spans.length - 1; at >= 0; at -= 1) if (spans[at].at < said.end && spans[at].end > said.start) spans.splice(at, 1);
-    const node = make('span', 'said');
-    node.append(...sweep(text, said.start, said.end, arrivals));
-    spans.push({ at: said.start, end: said.end, node });
-  }
+  const arrivals = arriving(text);
   const nodes = [];
   let at = 0;
   for (const span of spans.sort((a, b) => a.at - b.at)) {

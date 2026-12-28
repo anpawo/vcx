@@ -22,13 +22,11 @@ footer { position: relative; border-top: 1px solid rgb(0 0 0 / .1); }
 /* A picture's or a paste's token is plain text the caret steps over whole, underlined in its colour. */
 #composer .marks .image-token, #composer .marks .paste-token { text-decoration: underline 1.5px var(--image-line); text-underline-offset: 3px; }
 #composer .marks .paste-token { text-decoration-color: var(--paste-line); }
-/* The words he is dictating, still being corrected. */
-#composer .marks .said { text-decoration: underline 1.5px dotted rgb(0 0 0 / .4); text-underline-offset: 3px; }
 /* A dictated word swept in from left to right (`arriving.js`): the layer draws the text while the text area hides its own.
-   The padding keeps the dotted line inside the mask. With reduced motion it only fades. */
+   With reduced motion it only fades. */
 #composer.sweeping #input { color: transparent; }
 #composer.sweeping .marks { color: #000; }
-#composer .marks .arriving { padding-block: 4px; -webkit-mask: linear-gradient(90deg, #000 33%, #0000 67%) 0 0 / 300% 100% no-repeat; }
+#composer .marks .arriving { -webkit-mask: linear-gradient(90deg, #000 33%, #0000 67%) 0 0 / 300% 100% no-repeat; }
 @media (prefers-reduced-motion: reduce) { #input { transition-duration: 1ms; } #composer .marks .arriving { -webkit-mask: none; } }
 /* Half a 28 px line's gap to the 34 px buttons above and below: one line or many sit as far from the top as the bottom. */
 #composer > .field { margin-block: 3px; }

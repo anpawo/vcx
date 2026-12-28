@@ -36,10 +36,10 @@ function keptWords(old, now) {
   return kept;
 }
 
-// A word holds the blank after it, so the line under both comes with it. A pass wrote `shown` at `start` of `text`; its first `settled` characters are not corrected any more.
+// A pass wrote `shown` at `start` of `text`; its first `settled` characters are not corrected any more.
 export function arrive(text, start, shown, settled) {
   const now = performance.now();
-  const next = [...shown.matchAll(/(\S+)\s*/g)].map(match => ({ key: key(match[1]), start: match.index, end: match.index + match[0].length }));
+  const next = [...shown.matchAll(/\S+/g)].map(match => ({ key: key(match[0]), start: match.index, end: match.index + match[0].length }));
   const kept = keptWords(words.filter(word => word.start >= 0), next);
   const fresh = next.filter((word, at) => !kept[at]);
   const step = Math.min(STAGGER_MS, SPREAD_MS / fresh.length);

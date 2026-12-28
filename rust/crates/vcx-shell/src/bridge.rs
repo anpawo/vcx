@@ -50,6 +50,7 @@ pub enum FromPage {
     LinkedChat { session: String, open: bool },
     /// A message typed in that popup, for the linked session.
     LinkedSend { session: String, text: String },
+    ClearBackground,
     Copy { text: String },
     /// The previewed picture, by the file its `vcx://image/` address was given for.
     CopyImage { path: PathBuf },
@@ -123,6 +124,7 @@ pub fn parse(body: &str) -> Option<FromPage> {
         }
         "linkedChat" => Some(FromPage::LinkedChat { session: text("session")?, open: message.get("open")?.as_bool()? }),
         "linkedSend" => Some(FromPage::LinkedSend { session: text("session")?, text: text("text").filter(|text| !text.trim().is_empty())? }),
+        "clearBackground" => Some(FromPage::ClearBackground),
         "copy" => Some(FromPage::Copy { text: text("text")? }),
         "copyImage" => Some(FromPage::CopyImage { path: vcx_model::assets::image_path(text("src")?.strip_prefix(IMAGE_ORIGIN)?)? }),
         "draft" | "files" | "image" | "sendNow" | "unsend" | "dropped" | "run" | "runInput" | "runStop" | "draftState" | "draftResolve" | "draftSend" => Some(FromPage::Composer(message)),

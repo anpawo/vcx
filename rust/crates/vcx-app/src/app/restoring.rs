@@ -54,7 +54,9 @@ impl App {
         // A detached session comes back on a click only, while its worker runs or its record can resume it.
         let live = |entry: &Saved| running.iter().any(|session| session.session_id == entry.session_id);
         for entry in saved.iter().filter(|entry| entry.detached.is_some() && !entry.closing) {
-            if entry.linked_to.is_some() && (entry.opening_prompt.is_some() || !gone(&entry.socket)) {
+            if entry.background.is_some() {
+                self.restore_background(entry.clone());
+            } else if entry.linked_to.is_some() && (entry.opening_prompt.is_some() || !gone(&entry.socket)) {
                 self.restore_linked(entry.clone());
             } else if live(entry) || entry.record_id.is_some() {
                 self.detached.push(entry.clone());
@@ -136,7 +138,7 @@ mod tests {
     use worker::Running;
 
     fn saved(id: &str, record: Option<&str>) -> Saved {
-        Saved { session_id: id.into(), socket: format!("/r/{id}.sock").into(), cwd: format!("/work/{id}"), frame: None, record_id: record.map(str::to_owned), state_directory: None, desktop: None, closing: false, scroll: None, detached: None, linked_to: None, opening_prompt: None }
+        Saved { session_id: id.into(), socket: format!("/r/{id}.sock").into(), cwd: format!("/work/{id}"), frame: None, record_id: record.map(str::to_owned), state_directory: None, desktop: None, closing: false, scroll: None, detached: None, linked_to: None, background: None, opening_prompt: None }
     }
 
     fn running(id: &str, attached: bool) -> Running {

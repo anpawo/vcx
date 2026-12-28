@@ -70,6 +70,7 @@ impl App {
                 let (proxy, growth) = (self.proxy.clone(), self.growth.clone());
                 thread::spawn(move || drop(proxy.send_event(AppEvent::Machine(key, machine::message(open, &growth)))));
             }
+            Note::ClearBackground => self.clear_background(),
             Note::LinkedAnswer { session, params } => {
                 let host = win.session_id.clone();
                 self.answer_linked(&host, &session, params);
@@ -165,6 +166,7 @@ impl App {
         let Some(win) = self.windows.get_mut(&key) else { return };
         win.tasks_shown = Value::Null;
         win.progress_shown = Value::Null;
+        win.background_shown = Value::Null;
         let host = win.session_id.clone();
         if local::shown(&self.login_message) {
             win.pane.to_page(&self.login_message);
@@ -174,6 +176,7 @@ impl App {
         }
         self.show_progress();
         self.show_tasks();
+        self.show_background();
         self.sync_linked(&host);
         if let Some(win) = self.windows.get(&key).filter(|win| win.update_shown["words"].as_str().is_some_and(|words| !words.is_empty())) {
             win.pane.to_page(&win.update_shown);

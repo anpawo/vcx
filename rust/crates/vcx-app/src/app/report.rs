@@ -14,6 +14,7 @@ const PAGE_READ_WAIT: Duration = Duration::from_secs(2);
 
 /// What a page shows, read for a report: enough to tell what it drew, without the whole document.
 const PAGE_REPORT: &str = r#"(() => JSON.stringify({
+  background: window.vcxChrome?.dump().background ?? [],
   visibility: document.visibilityState,
   location: location.href,
   ready: document.readyState,

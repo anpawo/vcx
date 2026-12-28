@@ -119,6 +119,20 @@ fn resume_takes_an_id_or_the_last_conversation() {
 }
 
 #[test]
+fn a_background_session_names_the_window_told_of_its_end_before_or_after_the_rest() {
+    let parsed = |line: &[&str]| parse(&words(line), Path::new("/"));
+
+    let sent = parsed(&["--background-session", "AAAA", "--report-to", "self"]).unwrap();
+    let started = parsed(&["--start-background", "/p", "--report-to", "self", "fix", "it"]).unwrap();
+    let alone = parsed(&["--start-background", "/p", "explain", "--report-to", "to", "me"]).unwrap();
+
+    assert_eq!(sent, Command::BackgroundSession { source: "AAAA".into(), report_to: Some("self".into()) });
+    assert_eq!(started, Command::StartBackground { cwd: "/p".into(), prompt: "fix it".into(), report_to: Some("self".into()) });
+    assert_eq!(alone, Command::StartBackground { cwd: "/p".into(), prompt: "explain --report-to to me".into(), report_to: None });
+    assert!(parsed(&["--start-background", "/p"]).is_err() && parsed(&["--background-session"]).is_err());
+}
+
+#[test]
 fn refuses_a_cwd_that_is_not_a_folder() {
     let root = scratch();
 

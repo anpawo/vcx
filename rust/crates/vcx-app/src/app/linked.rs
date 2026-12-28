@@ -1,7 +1,9 @@
 use super::{App, AppEvent, Saved, Win};
+use crate::background::Watch;
 use crate::{requests, tasks, worker};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::time::Instant;
 use tao::event_loop::EventLoopWindowTarget;
 use vcx_proto::AttachRequest;
 use vcx_shell::pane::PaneEvent;
@@ -12,20 +14,26 @@ use vcx_shell::summary::Summary;
 const PEEK_LINES: usize = 6;
 const PEEK_LINE_CHARS: usize = 280;
 
+const HOST_STAYS: &str = "A host window cannot be linked into another session or sent to the background.";
+
 pub(crate) struct Linked {
     pub entry: Saved,
     pub handle: Handle,
     pub summary: Option<Summary>,
-    output: LinkedUpdate,
+    pub(super) output: LinkedUpdate,
     /// The answer it had when last seen running: once a newer one comes and nothing runs, its work is over.
     ran_after: Option<Option<(String, String)>>,
-    ending: bool,
+    pub(super) ending: bool,
+    /// Its worker would not end it: not asked again.
+    pub(super) kept: bool,
+    /// The live signs of one with no host (`Saved::background`).
+    pub(super) watch: Watch,
 }
 
 impl Linked {
     fn new(entry: Saved, handle: Handle, summary: Option<Summary>) -> Self {
         handle.send(Message::WatchLinked);
-        Self { entry, handle, summary, output: LinkedUpdate::default(), ran_after: None, ending: false }
+        Self { entry, handle, summary, output: LinkedUpdate::default(), ran_after: None, ending: false, kept: false, watch: Watch::new(Instant::now()) }
     }
 
     pub fn name(&self) -> String {
@@ -41,6 +49,16 @@ impl Linked {
     /// The question its last reply left for him.
     fn question(&self) -> Option<&str> {
         self.summary.as_ref()?.latest.as_ref()?.question.as_deref()
+    }
+
+    /// What the saved list keeps of what the session now says of itself.
+    pub(super) fn learn(&mut self, summary: &Summary) {
+        self.entry.opening_prompt = None;
+        if !summary.cwd.is_empty() {
+            self.entry.cwd = summary.cwd.clone();
+        }
+        self.entry.record_id = summary.record_id.clone().or_else(|| self.entry.record_id.clone());
+        self.entry.state_directory = summary.state_directory.as_ref().map(Into::into).or_else(|| self.entry.state_directory.clone());
     }
 
     fn reports(&self) -> impl Iterator<Item = Message> {
@@ -79,9 +97,20 @@ fn report(source: &str, id: &str, name: &str, text: &str) -> Message {
 
 impl App {
     pub(crate) fn link_window(&mut self, source: u64, host: u64) -> Result<Value, String> {
+        if source == host {
+            return Err(HOST_STAYS.into());
+        }
+        let host = self.windows[&host].session_id.clone();
+        let id = self.take_window(source, |entry| entry.linked_to = Some(host.clone()))?;
+        self.sync_linked(&host);
+        Ok(json!({"sessionId": id}))
+    }
+
+    /// Takes window `source` away, its session kept with the linked ones as `place` files it.
+    pub(super) fn take_window(&mut self, source: u64, place: impl FnOnce(&mut Saved)) -> Result<String, String> {
         let win = &self.windows[&source];
-        if source == host || self.linked.values().any(|link| link.entry.linked_to.as_deref() == Some(&win.session_id)) {
-            return Err("A host window cannot be linked into another session.".into());
+        if self.linked.values().any(|link| link.entry.linked_to.as_deref() == Some(&win.session_id)) {
+            return Err(HOST_STAYS.into());
         }
         let summary = win.summary.clone().ok_or("Wait for the source session to connect.")?;
         if summary.draft {
@@ -89,28 +118,34 @@ impl App {
         }
         let mut entry = self.saved(win, false);
         entry.detached = Some(tasks::name(&summary));
-        entry.linked_to = Some(self.windows[&host].session_id.clone());
+        place(&mut entry);
         let handle = self.windows.get_mut(&source).and_then(|win| win.pane.take_session()).ok_or("The source session is no longer connected.")?;
         let id = entry.session_id.clone();
         self.linked.insert(source, Linked::new(entry, handle, Some(summary)));
         self.drop_window(source);
-        self.sync_linked(&self.windows[&host].session_id);
-        Ok(json!({"sessionId": id}))
+        Ok(id)
     }
 
     pub(crate) fn start_linked(&mut self, host: u64, cwd: &str, prompt: &str) -> Result<Value, String> {
+        let host = self.windows[&host].session_id.clone();
+        let id = self.start_windowless(cwd, prompt, |entry| entry.linked_to = Some(host.clone()))?;
+        self.sync_linked(&host);
+        Ok(json!({"sessionId": id}))
+    }
+
+    pub(super) fn start_windowless(&mut self, cwd: &str, prompt: &str, place: impl FnOnce(&mut Saved)) -> Result<String, String> {
         let id = uuid::Uuid::new_v4().to_string().to_uppercase();
         let socket = worker::socket_for(&self.homes, &id);
         self.start_worker(&socket, cwd, None);
-        let entry = Saved {
+        let mut entry = Saved {
             session_id: id.clone(), socket, cwd: cwd.into(), frame: None, record_id: None, state_directory: None,
             desktop: None, closing: false, scroll: None, detached: Some(super::opening::title(cwd)),
-            linked_to: Some(self.windows[&host].session_id.clone()), opening_prompt: Some(prompt.into()),
+            linked_to: None, background: None, opening_prompt: Some(prompt.into()),
         };
+        place(&mut entry);
         self.connect_linked(entry)?;
         self.save_now();
-        self.sync_linked(&self.windows[&host].session_id);
-        Ok(json!({"sessionId": id}))
+        Ok(id)
     }
 
     pub(super) fn restore_linked(&mut self, entry: Saved) {
@@ -144,7 +179,7 @@ impl App {
 
     /// In the old app: the new build took a linked session's lease, with its host; its entry stays listed until the new
     /// build writes the list.
-    fn moved_to_successor(&mut self, key: u64) {
+    pub(super) fn moved_to_successor(&mut self, key: u64) {
         let Linked { entry, handle, .. } = self.linked.remove(&key).expect("a matched link exists");
         handle.release();
         if let Some(successor) = self.successor.as_mut() {
@@ -155,8 +190,10 @@ impl App {
     fn connect_linked(&mut self, entry: Saved) -> Result<u64, String> {
         let key = self.next;
         self.next += 1;
+        // Read only by a worker that no longer holds the session: one restarted just before the app left.
+        let resume = entry.record_id.as_ref().filter(|_| entry.background.is_some()).map(|record| format!("native:{record}"));
         let request = AttachRequest { session_id: entry.session_id.clone(), cwd: entry.cwd.clone(),
-            prompt: entry.opening_prompt.clone().unwrap_or_default(), resume: None, existing_only: entry.opening_prompt.is_none() };
+            prompt: entry.opening_prompt.clone().unwrap_or_default(), existing_only: entry.opening_prompt.is_none() && resume.is_none(), resume };
         let proxy = self.proxy.clone();
         let handle = session::spawn(Source::Worker { socket: entry.socket.clone(), request }, false, move |event| {
             let _ = proxy.send_event(AppEvent::Pane(key, PaneEvent::Session(event)));
@@ -179,7 +216,7 @@ impl App {
         Ok(json!({"sessionId": id}))
     }
 
-    fn detach_link(&mut self, key: u64) -> String {
+    pub(super) fn detach_link(&mut self, key: u64) -> String {
         let Linked { mut entry, handle, .. } = self.linked.remove(&key).expect("a matched link exists");
         if let Some(host) = entry.linked_to.take() {
             self.show_linked_requests(&host);
@@ -212,18 +249,16 @@ impl App {
 
     pub(super) fn linked_event(&mut self, key: u64, event: PaneEvent) {
         let Some(link) = self.linked.get_mut(&key) else { return };
+        if link.entry.background.is_some() {
+            return self.background_event(key, event);
+        }
         match event {
             PaneEvent::Session(Output::Summary(summary)) => {
                 let before = link.entry.clone();
                 let state_changed = link.summary.as_ref().map(|old| old.state) != Some(summary.state);
                 let first = link.summary.is_none();
                 let agents_changed = link.summary.as_ref().and_then(Summary::agents) != summary.agents();
-                link.entry.opening_prompt = None;
-                if !summary.cwd.is_empty() {
-                    link.entry.cwd = summary.cwd.clone();
-                }
-                link.entry.record_id = summary.record_id.clone().or_else(|| link.entry.record_id.clone());
-                link.entry.state_directory = summary.state_directory.as_ref().map(Into::into).or_else(|| link.entry.state_directory.clone());
+                link.learn(&summary);
                 // A turn short enough to come and go in one update shows only as a new prompt.
                 let prompted = link.summary.as_ref().is_some_and(|old| old.last_prompt_at != summary.last_prompt_at);
                 if prompted || matches!(summary.state, "working" | "pending" | "waiting") {
@@ -250,12 +285,7 @@ impl App {
             }
             PaneEvent::Session(Output::Ended(problem)) => self.linked_ended(key, problem),
             PaneEvent::Session(Output::Closed(_)) if self.successor.is_some() => self.moved_to_successor(key),
-            PaneEvent::Session(Output::WorkerGone) if !link.ending => {
-                let entry = link.entry.clone();
-                self.start_worker(&entry.socket, &entry.cwd, entry.state_directory.as_deref());
-                let resume = entry.record_id.map(|record| format!("native:{record}"));
-                self.linked[&key].handle.send(Message::Revive { resume });
-            }
+            PaneEvent::Session(Output::WorkerGone) if !link.ending => self.revive_linked(key),
             PaneEvent::Session(Output::LinkedChat(view)) => {
                 let Some(host) = link.entry.linked_to.as_deref() else { return };
                 if let Some(win) = self.windows.values().find(|win| win.session_id == host) {
@@ -275,6 +305,14 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// Starts its worker again, on its saved conversation when it has one.
+    pub(super) fn revive_linked(&mut self, key: u64) {
+        let entry = self.linked[&key].entry.clone();
+        self.start_worker(&entry.socket, &entry.cwd, entry.state_directory.as_deref());
+        let resume = entry.record_id.map(|record| format!("native:{record}"));
+        self.linked[&key].handle.send(Message::Revive { resume });
     }
 
     /// A linked session is kept only while it works or asks him something: once its work ends it closes, its last reply

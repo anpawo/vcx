@@ -2,6 +2,7 @@
 //! A session he ended leaves it; a window whose session another frontend took leaves it too. A window he closed stays
 //! as a detached session: its worker runs on, and the task bar brings it back.
 
+use crate::background::Background;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -33,6 +34,8 @@ pub struct Saved {
     /// Its window was closed and its session left running: the task name the bar lists it under.
     pub detached: Option<String>,
     pub linked_to: Option<String>,
+    /// It runs with no window and no host; an older build reads it as a detached session.
+    pub background: Option<Background>,
     /// Kept until the new linked worker has accepted its first attach.
     pub opening_prompt: Option<String>,
 }
@@ -50,7 +53,7 @@ pub fn entry(value: &Value) -> Option<Saved> {
         Some(Frame { x: number(0)?, y: number(1)?, width: number(2)?, height: number(3)? })
     });
     let desktop = value["desktop"].as_u64().and_then(|index| usize::try_from(index).ok());
-    Some(Saved { session_id: text("sessionId")?, socket: text("socket")?.into(), cwd: text("cwd")?, frame, record_id: text("recordID"), state_directory: text("stateDirectory").map(PathBuf::from), desktop, closing: value["closing"] == true, scroll: value.get("scroll").filter(|scroll| scroll.is_object()).cloned(), detached: text("detached"), linked_to: text("linkedTo"), opening_prompt: text("openingPrompt") })
+    Some(Saved { session_id: text("sessionId")?, socket: text("socket")?.into(), cwd: text("cwd")?, frame, record_id: text("recordID"), state_directory: text("stateDirectory").map(PathBuf::from), desktop, closing: value["closing"] == true, scroll: value.get("scroll").filter(|scroll| scroll.is_object()).cloned(), detached: text("detached"), linked_to: text("linkedTo"), background: Background::read(&value["background"]), opening_prompt: text("openingPrompt") })
 }
 
 pub fn write(file: &Path, windows: &[Saved]) -> Result<(), String> {
@@ -88,6 +91,9 @@ pub fn value(saved: &Saved) -> Value {
     if let Some(host) = &saved.linked_to {
         value["linkedTo"] = json!(host);
     }
+    if let Some(background) = &saved.background {
+        value["background"] = background.to_json();
+    }
     if let Some(prompt) = &saved.opening_prompt {
         value["openingPrompt"] = json!(prompt);
     }
@@ -103,8 +109,8 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("vcx-app-windows-{}", std::process::id()));
         let file = folder.join("windows.json");
         let windows = [
-            Saved { session_id: "A".into(), socket: "/r/a.sock".into(), cwd: "/p".into(), frame: Some(Frame { x: 10.0, y: 20.0, width: 800.0, height: 600.0 }), record_id: Some("R".into()), state_directory: Some("/s".into()), desktop: Some(2), closing: false, scroll: Some(json!({"row": "item-4", "offset": -12.0})), detached: None, linked_to: None, opening_prompt: None },
-            Saved { session_id: "B".into(), socket: "/r/b.sock".into(), cwd: "/q".into(), frame: None, record_id: None, state_directory: None, desktop: None, closing: false, scroll: None, detached: Some("ABC deploy".into()), linked_to: Some("A".into()), opening_prompt: Some("Verify deployment".into()) },
+            Saved { session_id: "A".into(), socket: "/r/a.sock".into(), cwd: "/p".into(), frame: Some(Frame { x: 10.0, y: 20.0, width: 800.0, height: 600.0 }), record_id: Some("R".into()), state_directory: Some("/s".into()), desktop: Some(2), closing: false, scroll: Some(json!({"row": "item-4", "offset": -12.0})), detached: None, linked_to: None, background: None, opening_prompt: None },
+            Saved { session_id: "B".into(), socket: "/r/b.sock".into(), cwd: "/q".into(), frame: None, record_id: None, state_directory: None, desktop: None, closing: false, scroll: None, detached: Some("ABC deploy".into()), linked_to: Some("A".into()), background: None, opening_prompt: Some("Verify deployment".into()) },
         ];
 
         write(&file, &windows).unwrap();

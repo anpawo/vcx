@@ -72,6 +72,11 @@ pub fn placement(cwd: &str) -> (String, String, Option<String>) {
     placement_under(cwd, &vcx_config::homes::home_directory().join(SELF_FOLDER))
 }
 
+/// The project a banner names.
+pub fn project_name(cwd: &str) -> String {
+    placement(cwd).0.rsplit('/').find(|part| !part.is_empty()).unwrap_or("VCX").to_owned()
+}
+
 fn placement_under(cwd: &str, root: &Path) -> (String, String, Option<String>) {
     let folder = fs::canonicalize(cwd).unwrap_or_else(|_| cwd.into());
     let root = fs::canonicalize(root).unwrap_or_else(|_| root.to_owned());

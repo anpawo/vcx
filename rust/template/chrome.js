@@ -11,6 +11,7 @@ import { drawBar, showAgents, showUpdateWords } from './chrome/bar.js';
 import { drawPermission } from './chrome/permission.js';
 import { close, drawPopover } from './chrome/popovers.js';
 import { drawTasks } from './chrome/tasks.js';
+import { backgroundDump, backgroundPanel, drawBackground } from './chrome/background.js';
 import { flowing } from './chrome/column-flow.js';
 import { drawSession, sessionPanel } from './chrome/capabilities.js';
 import { drawMachine, machinePanel } from './chrome/machine-panel.js';
@@ -98,7 +99,7 @@ function place() {
   // The left column: Sessions over Models over the machine's memory and disk.
   const left = make('div');
   left.id = 'side-left';
-  left.append(sessionPanel(header, tasks), modelsPanel(), machinePanel());
+  left.append(sessionPanel(header, tasks, backgroundPanel()), modelsPanel(), machinePanel());
   document.body.append(left, layer, veil, settingsSheet(), ask, words, agentsList(), linkedPeek(), chatPopup());
   wideSessions(drawTasks);
 }
@@ -146,6 +147,7 @@ function take(message) {
     state.agents = message.agents || [];
   }
   else if (message.type === 'linkedSessions') state.linkedSessions = message.sessions;
+  else if (message.type === 'background') state.background = message.sessions;
   else if (message.type === 'linkedChat') takeChat(message);
   else if (message.type === 'tasksScroll') $('tasks').scrollTop = message.top;
   else if (message.type === 'windowKey') keyAt = performance.now();
@@ -178,6 +180,7 @@ function draw() {
   drawBar();
   drawPermission();
   drawTasks();
+  drawBackground();
   drawTitle();
   drawSession();
   drawModels();
@@ -201,6 +204,7 @@ function dump() {
     permission: card.hidden ? null : { request: card.dataset.request, text: card.innerText, disabled: [...card.querySelectorAll('button')].filter(node => node.disabled).map(node => node.dataset.decision) },
     tasks: cards.map(node => ({ text: node.querySelector('.name').textContent, state: node.dataset.state, current: node.hasAttribute('aria-current') })),
     groups: [...$('tasks').querySelectorAll('.bar-head:not([data-ghost])')].map(node => node.textContent),
+    background: backgroundDump(),
     models: modelsDump(),
     capabilities: [...$('settings').querySelectorAll('.card[data-count]')].map(node => ({ title: node.dataset.card, count: Number(node.dataset.count), open: sheet.open && sheet.tab === node.dataset.card })),
     capability: sheet.open && CAPABILITY_TITLES.includes(sheet.tab) ? (panel => ({

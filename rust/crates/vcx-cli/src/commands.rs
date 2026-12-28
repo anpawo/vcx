@@ -62,6 +62,13 @@ pub fn run(command: Command, context: &Context, stdin: &mut dyn Read, out: &mut 
         }),
         Command::LinkedSessions { host } => ask(context, json!({"linkedSessions": {"host": host, "threads": context.threads}}))
             .and_then(|answer| say(out, &answer["sessions"].to_string())),
+        Command::BackgroundSession { source, report_to } => {
+            session_action(context, json!({"backgroundSession": {"source": source, "reportTo": report_to, "threads": context.threads}}), out)
+        }
+        Command::StartBackground { cwd, prompt, report_to } => read_message(&prompt, stdin).and_then(|prompt| {
+            session_action(context, json!({"startBackground": {"cwd": cwd, "prompt": prompt, "reportTo": report_to, "threads": context.threads}}), out)
+        }),
+        Command::BackgroundSessions => ask(context, json!({"backgroundSessions": {}})).and_then(|answer| say(out, &answer["sessions"].to_string())),
         Command::Tasks { to } => ask(context, json!({"tasks": {"to": to, "threads": context.threads}}))
             .and_then(|answer| say(out, &answer["tasks"].to_string())),
         Command::UnlinkSession { id } => session_action(context, json!({"unlinkSession": {"id": id}}), out),

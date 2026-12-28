@@ -66,6 +66,10 @@ pub struct Summary {
     pub model_efforts: Object,
     /// How its last reply ended and when, for its card; `None` before the first prompt.
     pub latest: Option<Latest>,
+    /// Its last prompt got a reply.
+    pub answered: bool,
+    /// Why it needs attention, as its last notice says.
+    pub problem: Option<String>,
     /// (kind, text) with Fleet's kinds: user, tool, assistant.
     pub preview: Vec<(&'static str, String)>,
 }
@@ -159,6 +163,8 @@ pub fn of(state: &SessionState) -> Summary {
         effort: text(meta, "effort").or_else(|| text(meta, "defaultEffort")),
         model_efforts: meta.get("modelEfforts").and_then(Value::as_object).cloned().unwrap_or_default(),
         latest: Latest::of(state, fleet_state),
+        answered: answered(state),
+        problem: flag("needsAttention").then(|| problem(state).or_else(|| text(meta, "status"))).flatten(),
         preview: preview(state),
     }
 }
@@ -173,6 +179,17 @@ fn directory_label(cwd: &str) -> String {
     };
     let parts: Vec<&str> = inside.split('/').filter(|part| !part.is_empty()).collect();
     if parts.len() > OUTER_AND_LAST { format!("{}/{}", parts[0], parts[parts.len() - 1]) } else { parts.join("/") }
+}
+
+fn answered(state: &SessionState) -> bool {
+    let asked = state.rows.iter().rposition(|row| row.kind == "user").unwrap_or_default();
+    state.rows[asked..].iter().filter(|row| row.kind == "assistant").flat_map(|row| &row.items).filter_map(|id| state.items.get(id))
+        .any(|item| text(item, "text").is_some_and(|text| !text.trim().is_empty()))
+}
+
+fn problem(state: &SessionState) -> Option<String> {
+    let notice = state.rows.iter().rev().find(|row| row.kind == "notice")?;
+    notice.items.iter().rev().filter_map(|id| state.items.get(id)).find_map(|item| text(item, "text")).map(|text| clipped(&text))
 }
 
 fn preview(state: &SessionState) -> Vec<(&'static str, String)> {
@@ -258,6 +275,20 @@ mod tests {
         assert_eq!((answered.state, answered.idle, answered.prompt.as_deref()), ("ready", true, Some("hi")));
         assert_eq!((answered.thread_id.as_deref(), answered.record_id.as_deref(), answered.last_prompt_at), (Some("claude:T"), Some("R"), Some(12.5)));
         assert_eq!(answered.preview, [("user", "hi".to_owned()), ("assistant", "hello".to_owned())]);
+    }
+
+    #[test]
+    fn says_whether_the_last_prompt_was_answered_and_why_a_session_failed() {
+        let prompt = |id: &str| json!({"id": id, "kind": "user", "items": [{"id": id, "type": "userMessage", "content": [{"type": "text", "text": "go"}]}]});
+        let answer = json!({"id": "R2", "kind": "assistant", "items": [{"id": "a", "type": "agentMessage", "text": "done"}]});
+        let notice = json!({"id": "R4", "kind": "notice", "items": [{"id": "n", "type": "notice", "text": "Turn failed."}]});
+        let done = state(json!({"ready": true, "rows": [prompt("R1"), answer]}));
+        let failed = state(json!({"ready": true, "needsAttention": true, "status": "Failed", "rows": [prompt("R1"), answer, prompt("R3"), notice]}));
+
+        let (done, failed) = (of(&done), of(&failed));
+
+        assert_eq!((done.answered, done.problem), (true, None));
+        assert_eq!((failed.answered, failed.problem.as_deref()), (false, Some("Turn failed.")));
     }
 
     #[test]

@@ -164,7 +164,7 @@ impl App {
             // A shell starts no worker: it tries the socket it was given again.
             Note::WorkerGone => self.pane.tell(Message::Revive { resume: None }),
             Note::Title(text) => self.window.set_title(&text),
-            Note::Arrived { .. } | Note::Summary(_) | Note::Focus(..) | Note::Reopen { .. } | Note::Peer(_) | Note::ChooseDirectory | Note::DragWindow | Note::Settings | Note::Shortcut { .. } | Note::Quota | Note::Machine { .. } | Note::Local(_) | Note::LinkedAnswer { .. } | Note::LinkedChat { .. } | Note::LinkedSend { .. } | Note::Ended(_) => {}
+            Note::Arrived { .. } | Note::Summary(_) | Note::Focus(..) | Note::Reopen { .. } | Note::Peer(_) | Note::ChooseDirectory | Note::DragWindow | Note::Settings | Note::Shortcut { .. } | Note::Quota | Note::Machine { .. } | Note::Local(_) | Note::LinkedAnswer { .. } | Note::LinkedChat { .. } | Note::LinkedSend { .. } | Note::ClearBackground | Note::Ended(_) => {}
         }
         None
     }

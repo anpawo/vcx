@@ -49,7 +49,16 @@ impl App {
         self.save_now();
         self.publish_now();
         self.show_tasks();
-        (self.windows.is_empty() && self.ending.is_empty() && self.predecessor.is_none() && !self.windowless).then(|| self.leave(false))
+        self.leave_after_last()
+    }
+
+    /// Leaves once the last window is gone, unless a background session still works: then a later tick leaves.
+    pub(super) fn leave_after_last(&mut self) -> Option<i32> {
+        if !(self.windows.is_empty() && self.ending.is_empty() && self.predecessor.is_none() && !self.windowless) {
+            return None;
+        }
+        self.closed_all = true;
+        (!self.background_runs()).then(|| self.leave(false))
     }
 
     /// The app ends and every session runs on: `keep` keeps the windows to reopen at the next launch, otherwise only
@@ -89,7 +98,7 @@ impl App {
             win.pane.release();
             self.detach_links_to(&win.session_id);
             self.save_now();
-            return (self.windows.is_empty() && self.ending.is_empty() && self.predecessor.is_none() && !self.windowless).then(|| self.leave(false));
+            return self.leave_after_last();
         };
         win.pane.note(Problem::new(format!("{CANNOT_CLOSE}{}", problem.title), problem.detail));
         if !self.windowless {
@@ -122,7 +131,7 @@ impl App {
         self.show_tasks();
     }
 
-    /// Ends every session, waiting a little for each worker to save it, then lets the process end.
+    /// Ends every session of a window, waiting a little for each worker to save it, then lets the process end.
     pub(crate) fn quit(&mut self) -> i32 {
         for win in self.windows.values() {
             win.pane.tell(Message::Act { action: "close", params: json!({}) });
@@ -133,7 +142,9 @@ impl App {
         }
         self.windows.clear();
         self.ending.clear();
-        let saved = windows::write(&self.homes.windows(), &[]);
+        // The background sessions run on, listed again at the next launch.
+        let background: Vec<windows::Saved> = self.linked.values().map(|link| &link.entry).filter(|entry| entry.background.is_some()).chain(&self.settled).cloned().collect();
+        let saved = windows::write(&self.homes.windows(), &background);
         let _ = fleet::publish(&self.homes.fleet(), std::process::id(), None);
         let _ = std::fs::remove_file(self.homes.control());
         match saved {

@@ -128,7 +128,9 @@ impl App {
             self.successor = None;
             eprintln!("vcx-rust: the new build quit ({status}); its windows come back here.");
             for saved in handed {
-                if saved.linked_to.is_some() {
+                if saved.background.is_some() {
+                    self.restore_background(saved);
+                } else if saved.linked_to.is_some() {
                     self.restore_linked(saved);
                 } else {
                     self.open_window(target, reopened(saved, None));
@@ -307,7 +309,7 @@ impl App {
 
     /// The other apps of an update under way, the whole chain of builds, read from the Fleet records of live apps
     /// (a record whose start time differs is a dead app's, its pid reused), each with whether it is older than this one.
-    fn peers(&self) -> Vec<(Value, bool)> {
+    pub(super) fn peers(&self) -> Vec<(Value, bool)> {
         if self.successor.is_none() && self.predecessor.is_none() {
             return Vec::new();
         }

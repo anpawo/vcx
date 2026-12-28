@@ -13,6 +13,9 @@ use vcx_cli::control;
 use vcx_proto::Client;
 use vcx_testkit::fake;
 
+#[path = "app/background.rs"]
+mod background;
+
 /// The fixture agent whose conversations a test worker saves as records (see `NATIVE_HISTORY_FLAG`).
 const RECORDS_AGENT: &str = "records";
 /// A test worker keeps saved conversations only once its runtime home holds this flag.

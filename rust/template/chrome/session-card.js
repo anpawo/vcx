@@ -19,7 +19,7 @@ const age = since => {
   return seconds < DAY_S ? `${Math.floor(seconds / HOUR_S)} h` : `${Math.floor(seconds / DAY_S)} d`;
 };
 
-function paintAge(card) {
+export function paintAge(card) {
   const { since } = card.dataset;
   let node = card.querySelector('.age');
   if (!since) return node?.remove();
@@ -53,5 +53,5 @@ export function paintCard(card, entry) {
 
 setInterval(() => {
   if (document.hidden) return;
-  document.querySelectorAll('#tasks .card').forEach(paintAge);
+  document.querySelectorAll('#tasks .card, #background .head').forEach(paintAge);
 }, AGE_TICK_MS);

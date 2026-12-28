@@ -1,6 +1,6 @@
 //! Windows on a session: a new one, a saved or detached one opened again, or the one already showing it brought up.
 
-use super::{App, AppEvent, Open, Spec, Win};
+use super::{App, AppEvent, Open, Saved, Spec, Win};
 use super::restoring::plan;
 use crate::placement;
 use crate::settings;
@@ -138,7 +138,7 @@ impl App {
             self.handoff_windows.insert(session_id.clone());
         }
         self.keys.insert(window.id(), key);
-        self.windows.insert(key, Win { window, pane, session_id, socket: spec.socket, cwd, record_id: spec.record_id, summary: None, arrived: BTreeMap::new(), titlebar, tasks_shown: Value::Null, progress_shown: Value::Null, progress_samples: Vec::new(), update_shown: Value::Null, running_since: None, desktop: None, scroll: spec.scroll, state_directory: spec.state_directory, covered_since: None });
+        self.windows.insert(key, Win { window, pane, session_id, socket: spec.socket, cwd, record_id: spec.record_id, summary: None, arrived: BTreeMap::new(), titlebar, tasks_shown: Value::Null, progress_shown: Value::Null, progress_samples: Vec::new(), update_shown: Value::Null, background_shown: Value::Null, running_since: None, desktop: None, scroll: spec.scroll, state_directory: spec.state_directory, covered_since: None });
         self.schedule_publish();
         Some(key)
     }
@@ -147,7 +147,7 @@ impl App {
     pub(super) fn attach(&mut self, target: &EventLoopWindowTarget<AppEvent>, session_id: &str) {
         let Some(index) = self.detached.iter().position(|entry| entry.session_id.eq_ignore_ascii_case(session_id)) else { return };
         let mut entry = self.detached.remove(index);
-        entry.detached = None;
+        (entry.detached, entry.background) = (None, None);
         let running = worker::running(&self.homes);
         let Some(mut reopen) = plan(std::slice::from_ref(&entry), &running).pop() else {
             self.save_now();
@@ -219,7 +219,12 @@ impl App {
             self.bring(&id, None);
             return Some(id);
         }
-        let id = self.detached.iter().find(|entry| shows_session(session, &entry.session_id, None, [entry.record_id.as_deref(), None])).map(|entry| entry.session_id.clone())?;
+        let shows = |entry: &Saved| shows_session(session, &entry.session_id, None, [entry.record_id.as_deref(), None]);
+        if let Some(id) = self.background_named(shows) {
+            self.open_background(target, &id);
+            return Some(id);
+        }
+        let id = self.detached.iter().find(|entry| shows(entry)).map(|entry| entry.session_id.clone())?;
         self.attach(target, &id);
         Some(id)
     }

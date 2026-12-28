@@ -1,6 +1,7 @@
 //! The window list kept for the next launch, and the presence Fleet reads.
 
 use super::{App, AppEvent, Win};
+use crate::background::Card;
 use crate::{desktops, fleet, placement};
 use crate::windows::{self, Frame, Saved};
 use std::thread;
@@ -59,6 +60,7 @@ impl App {
         let mut saved: Vec<Saved> = wins.into_iter().map(|win| (win, false)).chain(closing).map(|(win, closing)| self.saved(win, closing)).collect();
         saved.extend(self.closes.iter().cloned());
         saved.extend(self.detached.iter().cloned());
+        saved.extend(self.settled.iter().cloned());
         saved.extend(self.linked.values().map(|link| link.entry.clone()));
         saved.extend(self.successor.iter().flat_map(|successor| successor.handed.iter().cloned()));
         if let Err(problem) = windows::write(&self.homes.windows(), &saved) {
@@ -67,14 +69,18 @@ impl App {
     }
 
     pub(super) fn saved(&self, win: &Win, closing: bool) -> Saved {
-        Saved { session_id: win.session_id.clone(), socket: win.socket.clone(), cwd: win.cwd.clone(), frame: Some(frame(win)), record_id: win.record_id.clone(), state_directory: win.state_directory.clone(), desktop: self.desktop_of(win), closing, scroll: None, detached: None, linked_to: None, opening_prompt: None }
+        Saved { session_id: win.session_id.clone(), socket: win.socket.clone(), cwd: win.cwd.clone(), frame: Some(frame(win)), record_id: win.record_id.clone(), state_directory: win.state_directory.clone(), desktop: self.desktop_of(win), closing, scroll: None, detached: None, linked_to: None, background: None, opening_prompt: None }
     }
 
     pub(super) fn publish_now(&self) {
         let focused = self.focused.and_then(|key| self.windows.get(&key)).map(|win| win.session_id.as_str());
         let listed: Vec<fleet::Window> = self.windows.values().map(|win| fleet::Window { session_id: &win.session_id, cwd: &win.cwd, summary: win.summary.as_ref(), state: self.shown_state(win), window_number: Some(desktops::window_number(&win.window) as i64).filter(|number| *number > 0) }).collect();
         let pid = std::process::id();
-        if let Err(problem) = fleet::publish(&self.homes.fleet(), pid, fleet::record(pid, self.started_at, &listed, focused)) {
+        let mut record = fleet::record(pid, self.started_at, &listed, focused);
+        if let Some(record) = &mut record {
+            record["background"] = self.background_cards().iter().map(Card::to_json).collect();
+        }
+        if let Err(problem) = fleet::publish(&self.homes.fleet(), pid, record) {
             eprintln!("vcx-rust: {problem}");
         }
     }

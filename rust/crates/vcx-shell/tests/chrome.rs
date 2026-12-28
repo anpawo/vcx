@@ -2180,7 +2180,7 @@ fn an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waitin
     ]), "the waiting answer keeps its ending alone and the Done said with a task open gives way to the task's question")
 }
 
-const TESTS: [(&str, Test); 118] = [
+const TESTS: [(&str, Test); 119] = [
     ("a removed task leaves the panel and a later update brings it back", a_removed_task_leaves_the_panel_and_a_later_update_brings_it_back),
     ("an open task's question follows an answer that asks nothing and never a waiting band", an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waiting_band),
     ("shows research steps and updates them in the right sidebar", shows_research_steps_and_updates_them_in_the_right_sidebar),
@@ -2197,6 +2197,7 @@ const TESTS: [(&str, Test); 118] = [
     ("wraps the status bar when the window is narrow", wraps_the_status_bar_when_the_window_is_narrow),
     ("shows linked sessions by name right of ready and their last lines on hover", shows_linked_sessions_by_name_right_of_ready_and_their_last_lines_on_hover),
     ("shows a linked session question over the composer until it is answered", shows_a_linked_sessions_question_over_the_composer_until_it_is_answered),
+    ("lists the background sessions with how each goes and opens one on a click", lists_the_background_sessions_with_how_each_goes_and_opens_one_on_a_click),
     ("opens a linked session chat in a popup on click and shuts it on escape", opens_a_linked_sessions_chat_in_a_popup_on_click_and_shuts_it_on_escape),
     ("counts the window and its linked sessions and lists their subagents on hover", counts_the_window_and_its_linked_sessions_and_lists_their_subagents_on_hover),
     ("moves a chip up to the first row it fits and separates only chips of a row", moves_a_chip_up_to_the_first_row_it_fits_and_separates_only_chips_of_a_row),
@@ -2448,6 +2449,32 @@ fn shows_a_linked_sessions_question_over_the_composer_until_it_is_answered(page:
     page.settle()?;
     same(&page.dump()?["linked"]["questions"], json!([]), "no question once answered")?;
     page.until("document.querySelectorAll('.linked-question').length", json!(0))
+}
+
+fn lists_the_background_sessions_with_how_each_goes_and_opens_one_on_a_click(page: &Page) -> Result<(), String> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|error| error.to_string())?.as_secs();
+    let session = |id: &str, name: &str, state: &str, reason: Option<&str>, ago: u64| json!({"sessionId": id, "name": name, "state": state, "reason": reason, "since": now - ago});
+    page.show(&demo()?)?;
+    same(&page.eval("document.getElementById('background').hidden")?, json!(true), "nothing shown with nothing in the background")?;
+
+    page.deliver(json!({"type": "background", "sessions": [
+        session("A1", "Port the parser", "working", None, 5), session("B2", "Fix flaky tests", "waiting", None, 240),
+        session("C3", "Update docs", "crashed", Some("Its worker died 4 times."), 660), session("D4", "Rename the API", "done", None, 1500),
+    ]}))?;
+    page.settle()?;
+    same(&page.dump()?["background"], json!([
+        {"name": "Update docs", "state": "crashed", "text": "Crashed: Its worker died 4 times."}, {"name": "Fix flaky tests", "state": "waiting", "text": "Waiting for you"},
+        {"name": "Port the parser", "state": "working", "text": "Working"}, {"name": "Rename the API", "state": "done", "text": "Done"},
+    ]), "each session with how it goes, what needs him first")?;
+    picture(page, "background.png")?;
+
+    page.click("#background .card")?;
+    same(&page.wait_post("focus")?["id"], json!("C3"), "opened by a click")?;
+    page.click("#background .clear")?;
+    page.wait_post("clearBackground")?;
+    page.deliver(json!({"type": "background", "sessions": []}))?;
+    page.settle()?;
+    page.until("document.getElementById('background').hidden", json!(true))
 }
 
 fn opens_a_linked_sessions_chat_in_a_popup_on_click_and_shuts_it_on_escape(page: &Page) -> Result<(), String> {

@@ -16,6 +16,8 @@ const CLOSE_WAIT: Duration = Duration::from_secs(3);
 const CONNECTING: &str = "Connecting to the session runtime…";
 const SWAPPING: &str = "The session runtime is moving to a new build…";
 const TAKEN: &str = "This session was opened in another window.";
+/// How often a watched session with no window says it still moves.
+const ACTIVE_EVERY: Duration = Duration::from_secs(5);
 const DEMO: &str = "This is a saved session: nothing is connected.";
 
 pub enum Source {
@@ -62,6 +64,10 @@ pub enum Output {
     /// What the session list and Fleet show of it changed.
     Summary(Summary),
     Linked(LinkedUpdate),
+    /// How a session with no window stands with its worker: there is no page to show it on.
+    Link(LinkState),
+    /// Its worker sent something: told at most every `ACTIVE_EVERY`.
+    Active,
     /// A `full` or `patch` view of a linked session's chat, the page's own messages.
     LinkedChat(Value),
     Closed(String),
@@ -69,6 +75,14 @@ pub enum Output {
     WorkerGone,
     /// The session asked to end did: none; or why the worker kept it.
     Ended(Option<Problem>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum LinkState {
+    Connected,
+    Connecting,
+    /// Why the last try failed; the link may still try again.
+    Lost(String),
 }
 
 pub struct Handle {
@@ -185,11 +199,13 @@ struct Session<E> {
     summary: Option<Summary>,
     linked: Option<LinkedUpdate>,
     chat: bool,
+    link_told: Option<LinkState>,
+    active_told: Option<Instant>,
 }
 
 impl<E: Fn(Output)> Session<E> {
     fn new(link: Option<Sender<Command>>, wait_for_answer: bool, emit: E) -> Self {
-        Self { emit, replica: Replica::default(), link, connection: 0, attached: false, dropped: None, page_ready: false, opening_page: None, serial: 0, link_state: None, wait_for_answer, settled: false, open: false, summary: None, linked: None, chat: false }
+        Self { emit, replica: Replica::default(), link, connection: 0, attached: false, dropped: None, page_ready: false, opening_page: None, serial: 0, link_state: None, wait_for_answer, settled: false, open: false, summary: None, linked: None, chat: false, link_told: None, active_told: None }
     }
 
     fn show(&mut self, state: &Object) {
@@ -210,6 +226,7 @@ impl<E: Fn(Output)> Session<E> {
             Message::WatchLinked => {
                 self.linked = Some(LinkedUpdate::default());
                 self.opening_page = None;
+                self.link_told = None;
                 self.summarize();
             }
             Message::WatchChat(shown) => {
@@ -230,7 +247,12 @@ impl<E: Fn(Output)> Session<E> {
                 self.replica.detach();
                 self.link_is("reconnecting", CONNECTING, "");
             }
-            Message::Worker(connection, event) if connection == self.connection => self.worker(event),
+            Message::Worker(connection, event) if connection == self.connection => {
+                if matches!(event, Event::Update { .. }) {
+                    self.tell_active();
+                }
+                self.worker(event);
+            }
             Message::Worker(..) => {}
             Message::Attached(connection, _) if connection != self.connection => {}
             Message::Attached(connection, Ok(_)) if self.dropped == Some(connection) => self.ask(Command::Connect),
@@ -338,7 +360,26 @@ impl<E: Fn(Output)> Session<E> {
     fn link_is(&mut self, state: &str, detail: &str, more: &str) {
         let message = json!({"type": "link", "state": state, "detail": detail, "more": more});
         self.link_state = (state != "connected").then(|| message.clone());
+        self.tell_link(match state {
+            "connected" => LinkState::Connected,
+            "lost" => LinkState::Lost(detail.to_owned()),
+            _ => LinkState::Connecting,
+        });
         self.page(message);
+    }
+
+    fn tell_link(&mut self, state: LinkState) {
+        if self.linked.is_some() && self.link_told.as_ref() != Some(&state) {
+            self.link_told = Some(state.clone());
+            (self.emit)(Output::Link(state));
+        }
+    }
+
+    fn tell_active(&mut self) {
+        if self.linked.is_some() && self.active_told.is_none_or(|at| at.elapsed() >= ACTIVE_EVERY) {
+            self.active_told = Some(Instant::now());
+            (self.emit)(Output::Active);
+        }
     }
 
     fn full(&mut self) {
@@ -448,6 +489,20 @@ mod tests {
         session.handle(Message::Connecting(1));
         session.handle(Message::Attached(1, Ok(attachment(revision))));
         session.handle(Message::PageReady);
+    }
+
+    #[test]
+    fn tells_a_windowless_session_its_link_once_per_change_and_that_its_worker_is_alive() {
+        let (mut session, outputs, _commands) = session(false);
+        session.handle(Message::WatchLinked);
+
+        attached(&mut session, 1);
+        session.handle(answer(2, true));
+        session.handle(answer(3, true));
+
+        let told: Vec<Output> = outputs.try_iter().collect();
+        assert_eq!(told.iter().filter(|output| matches!(output, Output::Link(LinkState::Connected))).count(), 1);
+        assert_eq!(told.iter().filter(|output| matches!(output, Output::Active)).count(), 1);
     }
 
     fn pages(outputs: &Outputs) -> Vec<Value> {

@@ -83,6 +83,8 @@ pub enum Note {
     /// The popup of a linked session's chat opened or shut.
     LinkedChat { session: String, open: bool },
     LinkedSend { session: String, text: String },
+    /// The background list's Clear button.
+    ClearBackground,
     Closed(String),
     /// The session has no worker: the app starts one, then tells the pane `Message::Revive`.
     WorkerGone,
@@ -248,7 +250,7 @@ impl Pane {
             }
             Output::Closed(reason) => vec![Note::Closed(reason)],
             Output::WorkerGone => vec![Note::WorkerGone],
-            Output::Linked(_) | Output::LinkedChat(_) => Vec::new(),
+            Output::Linked(_) | Output::LinkedChat(_) | Output::Link(_) | Output::Active => Vec::new(),
             Output::Ended(problem) => vec![Note::Ended(problem)],
         }
     }
@@ -371,6 +373,7 @@ impl Pane {
             }
             // The window's own business, wired by Rust app: its title, another window, the quota sheet, the folder panel.
             FromPage::Title { text } => vec![Note::Title(text)],
+            FromPage::ClearBackground => vec![Note::ClearBackground],
             FromPage::Focus { id, scroll } => vec![Note::Focus(id, scroll)],
             // A check never brings up another window.
             FromPage::FocusPeer { pid, started_at } => {

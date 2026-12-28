@@ -1,6 +1,7 @@
 //! Many session windows in one process: one tao event loop, one pane per window, each pane with its own session and
 //! worker link on plain threads. The window list, Fleet presence and the control socket live here too.
 
+mod background;
 mod closing;
 pub(crate) mod handoff;
 pub(crate) mod linked;
@@ -109,6 +110,8 @@ pub(crate) struct Win {
     /// The progress line the page has, and the file sizes read for its rate.
     progress_shown: Value,
     progress_samples: Vec<(f64, f64)>,
+    /// The background list the page has.
+    background_shown: Value,
     /// The updating chip the page has, shown only while something keeps it on the old build.
     update_shown: Value,
     /// Since when its page said a command runs in its run panel, which keeps it on this build.
@@ -191,6 +194,10 @@ pub(crate) struct App {
     /// Sessions whose window he closed: their worker runs on, the task bar lists them and a click brings them back.
     detached: Vec<Saved>,
     pub(crate) linked: BTreeMap<u64, linked::Linked>,
+    /// Background sessions nothing runs of any more, listed with how they ended.
+    settled: Vec<Saved>,
+    /// He closed the last window while a background session worked: the app leaves once none does.
+    closed_all: bool,
     /// The task bar's card places (`tasks::arrange`).
     task_places: Vec<tasks::Place>,
     /// The cards last drawn, kept a moment through a handover (`tasks::hold`).
@@ -301,6 +308,8 @@ pub fn run(options: Options) -> Result<Infallible, String> {
         closes: Vec::new(),
         detached: Vec::new(),
         linked: BTreeMap::new(),
+        settled: Vec::new(),
+        closed_all: false,
         task_places,
         task_seen: tasks::Seen::new(),
         update_ready: false,
@@ -318,6 +327,11 @@ pub fn run(options: Options) -> Result<Infallible, String> {
             Event::NewEvents(StartCause::Init) => app.start(target),
             Event::UserEvent(event) => app.on(event, target),
             Event::WindowEvent { window_id, event, .. } => app.window_event(window_id, event),
+            // Running for a background session alone: a click in the Dock gives him a window.
+            Event::Reopen { .. } if app.windows.is_empty() && app.predecessor.is_none() => {
+                app.open_home(target);
+                None
+            }
             _ => None,
         };
         if let Some(code) = exit {
@@ -351,10 +365,7 @@ impl App {
         match first {
             Some(open) if open.resume.as_deref().and_then(|session| self.show(target, session)).is_some() => {}
             Some(open) => drop(self.new_session(target, open)),
-            None if self.predecessor.is_none() && self.windows.is_empty() && !self.windowless => {
-                let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
-                drop(self.new_session(target, Open { cwd: home, focus: true, ..Open::default() }));
-            }
+            None if self.predecessor.is_none() && self.windows.is_empty() && !self.windowless => self.open_home(target),
             None => {}
         }
         self.save_now();
@@ -365,6 +376,11 @@ impl App {
             }
         });
         None
+    }
+
+    fn open_home(&mut self, target: &EventLoopWindowTarget<AppEvent>) {
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
+        drop(self.new_session(target, Open { cwd: home, focus: true, ..Open::default() }));
     }
 
     fn on(&mut self, event: AppEvent, target: &EventLoopWindowTarget<AppEvent>) -> Option<i32> {
@@ -392,7 +408,11 @@ impl App {
             AppEvent::Tasks => self.tick(target),
             AppEvent::Menu(action) => self.menu(target, action),
             AppEvent::Focus(id) => {
-                self.bring(&id, None);
+                if self.has_background(&id) {
+                    self.open_background(target, &id);
+                } else {
+                    self.bring(&id, None);
+                }
                 None
             }
             AppEvent::OpenProject(path) => {
@@ -526,6 +546,7 @@ impl App {
                 Note::Reopen { session, cwd } => self.reopen(target, key, &session, &cwd),
                 Note::Peer(session) => drop(self.bring_running(target, &session)),
                 Note::Focus(id, _) if self.detached.iter().any(|entry| entry.session_id.eq_ignore_ascii_case(&id)) => self.attach(target, &id),
+                Note::Focus(id, _) if self.has_background(&id) => self.open_background(target, &id),
                 note => self.noted(key, note),
             }
         }

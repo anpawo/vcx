@@ -74,6 +74,12 @@ pub(crate) fn handle(app: &mut App, target: &EventLoopWindowTarget<AppEvent>, re
         start_linked(app, start)
     } else if let Some(list) = body.get("linkedSessions") {
         linked_sessions(app, list)
+    } else if let Some(send) = body.get("backgroundSession") {
+        background_session(app, send)
+    } else if let Some(start) = body.get("startBackground") {
+        start_background(app, start)
+    } else if body.get("backgroundSessions").is_some() {
+        Ok(json!({"sessions": app.background_cards().iter().map(crate::background::Card::to_json).collect::<Vec<_>>()}))
     } else if let Some(list) = body.get("tasks") {
         match addressed(app, &list["to"], list) {
             Ok(key) => {
@@ -251,6 +257,23 @@ fn linked_sessions(app: &App, request: &Value) -> Result<Value, String> {
     Ok(json!({"sessions": sessions}))
 }
 
+/// The window told how the session ends, when the request names one.
+fn reporter(app: &App, request: &Value) -> Result<Option<u64>, String> {
+    if request["reportTo"].is_null() { Ok(None) } else { addressed(app, &request["reportTo"], request).map(Some) }
+}
+
+fn background_session(app: &mut App, request: &Value) -> Result<Value, String> {
+    let (source, report_to) = (addressed(app, &request["source"], request)?, reporter(app, request)?);
+    app.send_to_background(source, report_to)
+}
+
+fn start_background(app: &mut App, request: &Value) -> Result<Value, String> {
+    let report_to = reporter(app, request)?;
+    let cwd = request["cwd"].as_str().filter(|cwd| Path::new(cwd).is_dir()).ok_or("A background session needs an existing folder.")?;
+    let prompt = request["prompt"].as_str().filter(|prompt| !prompt.trim().is_empty()).ok_or("A background session needs a prompt.")?;
+    app.start_background(report_to, cwd, prompt)
+}
+
 /// The window's Tasks panel as its page draws it; a task of the window's own takes the window as its source.
 fn read_tasks(win: &crate::app::Win, answer: std::sync::mpsc::Sender<Value>) {
     let own = json!({"sessionId": win.session_id, "name": name(win)});
@@ -334,7 +357,7 @@ pub(crate) fn deliver_queue(app: &mut App) {
 
 /// Sent as a draft of its own: what he is typing there stays, and a message the agent refuses lands in the composer
 /// instead of being lost.
-fn queued_message(text: &str) -> Message {
+pub(crate) fn queued_message(text: &str) -> Message {
     Message::Act { action: "send", params: json!({"text": text, "images": [], "draft": [{"type": "text", "text": text}], "generation": NOT_HIS_DRAFT}) }
 }
 

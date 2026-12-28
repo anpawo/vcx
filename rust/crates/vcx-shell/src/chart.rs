@@ -119,7 +119,6 @@ pub struct Update {
     pub body: String,
 }
 
-#[cfg(any(feature = "webkit", test))]
 impl Update {
     pub fn script(&self) -> String {
         let body = serde_json::to_string(&self.body).unwrap();

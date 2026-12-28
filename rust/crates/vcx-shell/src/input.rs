@@ -7,9 +7,6 @@ use objc2::msg_send;
 use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSResponder, NSView};
 use objc2_foundation::MainThreadMarker;
 use objc2_foundation::{NSPoint, NSProcessInfo, NSRange, NSString};
-#[cfg(feature = "webstone")]
-use crate::renderer::WebView;
-#[cfg(feature = "webkit")]
 use wry::{WebView, WebViewExtMacOS};
 
 /// Puts the caret in the composer, counts the compositions it will see, and says where the send button is.

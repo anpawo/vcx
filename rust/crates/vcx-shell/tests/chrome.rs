@@ -2402,7 +2402,7 @@ fn widens_a_cut_todo_leftwards_under_the_pointer_until_it_shows_whole(page: &Pag
 fn shows_linked_sessions_by_name_right_of_ready_and_their_last_lines_on_hover(page: &Page) -> Result<(), String> {
     page.show(&demo()?)?;
     page.deliver(json!({"type": "linkedSessions", "sessions": [
-        {"id": "A1", "name": "Style invalidation", "state": "working", "lines": [{"kind": "tool", "text": "cargo test -p webstone-style"}, {"kind": "assistant", "text": "3 of 41 tests fail"}]},
+        {"id": "A1", "name": "Style invalidation", "state": "working", "lines": [{"kind": "tool", "text": "cargo test -p page-style"}, {"kind": "assistant", "text": "3 of 41 tests fail"}]},
         {"id": "B2", "name": "Speed build", "state": "ready", "lines": []},
     ]}))?;
     page.settle()?;
@@ -2414,7 +2414,7 @@ fn shows_linked_sessions_by_name_right_of_ready_and_their_last_lines_on_hover(pa
     same(&page.dump()?["tone"], json!("linked"), "a ready host purple while a linked session works")?;
 
     page.eval("document.querySelector('.linked-chip').dispatchEvent(new PointerEvent('pointerenter'))")?;
-    same(&page.dump()?["linked"]["peek"], json!("Style invalidation\nWorking\ncargo test -p webstone-style\n3 of 41 tests fail"), "its last lines on hover")?;
+    same(&page.dump()?["linked"]["peek"], json!("Style invalidation\nWorking\ncargo test -p page-style\n3 of 41 tests fail"), "its last lines on hover")?;
     page.eval("document.querySelector('.linked-chip').dispatchEvent(new PointerEvent('pointerleave'))")?;
     same(&page.dump()?["linked"]["peek"], Value::Null, "nothing once the pointer leaves")?;
 

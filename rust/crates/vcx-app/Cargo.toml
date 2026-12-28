@@ -9,12 +9,6 @@ publish.workspace = true
 name = "vcx-rust"
 path = "src/main.rs"
 
-[features]
-default = ["webkit"]
-webkit = ["vcx-shell/webkit"]
-webstone = ["vcx-shell/webstone"]
-webstone-preview = ["webstone", "vcx-config/webstone-preview"]
-
 [dependencies]
 block2.workspace = true
 jiff = "0.2"
@@ -32,7 +26,7 @@ vcx-cli = { path = "../vcx-cli" }
 vcx-config = { path = "../vcx-config" }
 vcx-model.workspace = true
 vcx-proto.workspace = true
-vcx-shell = { path = "../vcx-shell", default-features = false }
+vcx-shell = { path = "../vcx-shell" }
 
 [dev-dependencies]
 vcx-testkit.workspace = true

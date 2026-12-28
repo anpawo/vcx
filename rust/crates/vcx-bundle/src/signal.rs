@@ -42,12 +42,12 @@ mod tests {
     use std::{fs, os::unix::fs::symlink};
 
     #[test]
-    fn recognizes_a_running_app_by_its_old_link_but_never_a_separate_preview() {
+    fn recognizes_a_running_app_by_its_old_link_but_never_another_app() {
         let root = std::env::temp_dir().join(format!("vcx-links-{}", std::process::id()));
         let installed = root.join("VCX.app");
-        let preview = root.join("VCX Webstone.app");
+        let other = root.join("Other.app");
         let old = root.join("VCX Rust.app");
-        for app in [&installed, &preview] {
+        for app in [&installed, &other] {
             fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
             fs::write(program(app, "vcx-rust"), b"").unwrap();
         }
@@ -55,7 +55,7 @@ mod tests {
         let resolved = installed.canonicalize().unwrap();
 
         assert!(runs_from(&program(&old, "vcx-rust"), &installed, &resolved, "vcx-rust"));
-        assert!(!runs_from(&program(&preview, "vcx-rust"), &installed, &resolved, "vcx-rust"));
+        assert!(!runs_from(&program(&other, "vcx-rust"), &installed, &resolved, "vcx-rust"));
         assert!(!runs_from(&program(&old, "vcx-rust"), &installed, &resolved, "vcx-worker"));
         fs::remove_dir_all(root).unwrap();
     }

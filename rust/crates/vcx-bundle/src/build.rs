@@ -40,7 +40,6 @@ fn compile(parts: Parts, places: &Places) -> Outcome {
         false => Command::new("/usr/bin/env"),
     };
     command.args(["cargo", "build", "--release", "-j", "2", "-p", "vcx-worker", "-p", "vcx-app"]);
-    command.args(places.edition.cargo);
     for (named, name) in [(parts.worker, "vcx-worker"), (parts.app, "vcx-rust")] {
         if named {
             command.args(["--bin", name]);
@@ -56,18 +55,8 @@ fn resources(places: &Places) -> Outcome {
     copy(&places.template(), &resources.join("template"))?;
     copy(&places.workspace.join("VCX.icns"), &resources.join("VCX.icns"))?;
     make_folder(&resources.join("en.lproj"))?;
-    let edition = &places.edition;
-    if edition.local_command {
-        let bin = resources.join("bin");
-        make_folder(&bin)?;
-        let command = bin.join("vcx");
-        std::os::unix::fs::symlink("../../MacOS/vcx-rust", &command).map_err(|error| said("link", &command, &error))?;
-    }
-    let info = INFO.replace("{version}", env!("CARGO_PKG_VERSION")).replace("{bundle}", edition.name)
-        .replace("{shown}", edition.shown).replace("{identifier}", edition.identifier)
-        .replace("    <!-- environment -->\n", edition.environment);
-    write(&resources.join("en.lproj/InfoPlist.strings"), &SHOWN.replace("{shown}", edition.shown))?;
-    write(&contents.join("Info.plist"), &info)
+    write(&resources.join("en.lproj/InfoPlist.strings"), SHOWN)?;
+    write(&contents.join("Info.plist"), &INFO.replace("{version}", env!("CARGO_PKG_VERSION")))
 }
 
 fn write(path: &Path, text: &str) -> Outcome {

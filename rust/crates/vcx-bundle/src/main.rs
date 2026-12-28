@@ -1,7 +1,5 @@
 //! `cargo bundle` builds VCX as `dist/VCX.app`. Nothing here launches it.
 //!
-//! `cargo bundle --webstone` builds a separate preview under dist without installing or signalling VCX.
-//!
 //! `cargo bundle --install [page] [worker] [app]` upgrades the named parts of `~/Applications/VCX.app`, all three
 //! when none is named, each without rebuilding or restarting the others:
 //! - `page`: the template folder, copied outside the signed bundle (`Homes::page`), which the running app's windows
@@ -26,7 +24,7 @@ mod signal;
 use places::Places;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo bundle [--webstone | --install [page] [worker] [app]]";
+const USAGE: &str = "usage: cargo bundle [--install [page] [worker] [app]]";
 const USAGE_CODE: u8 = 2;
 
 /// What stopped the install, in a sentence.
@@ -66,15 +64,11 @@ fn asked(words: &[String]) -> Option<(bool, Parts)> {
 
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
-    let (edition, install, parts) = if words == ["--webstone"] {
-        (places::PREVIEW, false, Parts::ALL)
-    } else if let Some((install, parts)) = asked(&words) {
-        (places::STANDARD, install, parts)
-    } else {
+    let Some((install, parts)) = asked(&words) else {
         eprintln!("{USAGE}");
         return ExitCode::from(USAGE_CODE);
     };
-    match run(install, parts, &Places::from_env(edition)) {
+    match run(install, parts, &Places::from_env()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
             eprintln!("{problem}");
@@ -120,7 +114,6 @@ mod tests {
     #[test]
     fn refuses_an_unknown_word_and_a_part_without_install() {
         assert_eq!(asked(&words("--install pages")), None);
-        assert_eq!(asked(&words("--webstone --install")), None);
         assert_eq!(asked(&words("worker")), None);
     }
 }

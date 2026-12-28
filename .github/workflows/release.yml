@@ -23,13 +23,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # Cargo fetches the optional Webstone renderer even with its feature off, and its repo is private.
-      - name: Leave out the private renderer
-        run: |
-          manifest=rust/crates/vcx-shell/Cargo.toml
-          sed -i '' -e '/anpawo\/webstone\.git/d' -e 's/^webstone = \[.*/webstone = []/' "$manifest"
-          ! grep -n 'anpawo/webstone' "$manifest"
-
       - name: Build
         working-directory: rust
         run: |

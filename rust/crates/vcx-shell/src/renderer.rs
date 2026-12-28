@@ -5,22 +5,9 @@ use serde_json::Value;
 use std::sync::Arc;
 use tao::window::Window;
 
-#[cfg(all(feature = "webkit", feature = "webstone"))]
-compile_error!("Select one renderer. For Webstone build with --no-default-features --features webstone.");
-#[cfg(not(any(feature = "webkit", feature = "webstone")))]
-compile_error!("Select webkit or webstone.");
-
-#[cfg(feature = "webkit")]
 mod webkit;
-#[cfg(feature = "webkit")]
 pub use webkit::WebView;
-#[cfg(feature = "webkit")]
 pub mod snapshot;
-
-#[cfg(feature = "webstone")]
-mod webstone;
-#[cfg(feature = "webstone")]
-pub use webstone::{WebView, snapshot};
 
 pub(crate) trait Renderer: Sized {
     const NAME: &'static str;

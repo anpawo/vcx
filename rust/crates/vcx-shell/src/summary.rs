@@ -5,6 +5,7 @@ mod latest;
 pub use latest::Latest;
 use serde_json::Value;
 use vcx_config::provider::{Provider, Subagents};
+use vcx_model::view::working;
 use vcx_model::{Object, SessionState, item};
 
 /// Fleet reads the last rows only, and a few items of each.
@@ -123,7 +124,7 @@ pub fn of(state: &SessionState) -> Summary {
         "waiting"
     } else if flag("needsAttention") {
         "failed"
-    } else if flag("busy") || flag("changing") {
+    } else if working(meta) || flag("changing") {
         "working"
     } else if background > 0 {
         "pending"
@@ -140,7 +141,7 @@ pub fn of(state: &SessionState) -> Summary {
         state: fleet_state,
         idle,
         takes_message: idle || steerable(meta, waiting),
-        busy: flag("busy"),
+        busy: working(meta),
         ended: text(meta, "status").as_deref() == Some("Ended"),
         stopped: !flag("busy") && !flag("changing") && STOPPED.contains(&text(meta, "status").as_deref().unwrap_or_default()),
         background_tasks: background,
@@ -336,10 +337,13 @@ mod tests {
         let pending = state(json!({"ready": true, "busy": false, "backgroundTasks": 2, "rows": []}));
         let running = state(json!({"ready": true, "busy": true, "rows": []}));
 
+        let written = of(&state(json!({"ready": true, "busy": true, "answered": true, "rows": []})));
+
         let (pending, running) = (of(&pending), of(&running));
 
         assert_eq!((pending.busy, pending.background_tasks, pending.state), (false, 2, "pending"));
         assert_eq!((running.busy, running.background_tasks), (true, 0));
+        assert_eq!((written.busy, written.state, written.idle), (false, "fresh", false), "its answer is whole, its turn not over");
     }
 
     #[test]

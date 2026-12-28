@@ -26,7 +26,8 @@ impl SessionBackend {
             Inbound::Request { method, params, .. } => (method.as_str(), params, true),
             _ => return,
         };
-        if !method.to_lowercase().ends_with("delta") {
+        // A pair per hook and tool call: ten lines a call would bury the rest.
+        if !method.to_lowercase().ends_with("delta") && !method.starts_with("vcx/callHook") {
             self.session.borrow().trace("event", json!({"method": method, "params": params, "request": request}));
         }
     }

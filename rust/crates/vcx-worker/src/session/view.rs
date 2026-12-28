@@ -17,7 +17,7 @@ impl Session {
         let permissions: Vec<Value> = self.permissions.iter().map(|p| json!({"id": p.id, "rpcID": p.rpc_id, "method": p.method, "params": p.params})).collect();
         let value = json!({
             "cwd": self.cwd, "conversationDirectory": self.conversation_directory, "stateDirectory": self.state_directory,
-            "model": self.model, "status": self.status, "ready": self.ready && !self.opening_prompt, "busy": self.busy, "asleep": self.asleep, "needsAttention": self.needs_attention,
+            "model": self.model, "status": self.status, "ready": self.ready && !self.opening_prompt, "busy": self.busy, "answered": self.busy && self.answered, "asleep": self.asleep, "needsAttention": self.needs_attention,
             "openingPrompt": self.opening_prompt,
             "held": self.held.reason(), "backgroundTasks": self.background_tasks, "backgroundList": self.background_list, "codexSubagents": self.item_subagents.len(),
             "changing": self.changing, "stopping": self.busy && self.stop_requested, "activeActions": self.active_actions, "context": self.context,

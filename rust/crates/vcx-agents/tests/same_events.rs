@@ -45,6 +45,28 @@ fn reads_the_recorded_claude_turn_into_the_shared_steps() {
 }
 
 #[test]
+fn says_claude_answered_at_its_last_word_unless_a_prompt_waits() {
+    let ended = json!({"type": "stream_event", "event": {"type": "message_delta", "delta": {"stop_reason": "end_turn"}}});
+    let begun = json!({"type": "stream_event", "event": {"type": "message_start", "message": {"id": "m"}}});
+    let tool = json!({"type": "stream_event", "event": {"type": "message_delta", "delta": {"stop_reason": "tool_use"}}});
+    let mut stream = ClaudeStream::new(PROJECT, "ask", claude_paths());
+    stream.prompt("one", Vec::new(), false, false);
+    let mut said = |message: &serde_json::Value| -> Vec<bool> {
+        events(stream.receive(message.as_object().unwrap())).iter().filter_map(|message| match message {
+            Inbound::Event(event) if event.method() == "vcx/answered" => event.params()["answered"].as_bool(),
+            _ => None,
+        }).collect()
+    };
+
+    let told = [said(&tool), said(&ended), said(&begun), said(&begun)];
+    let queued = json!({"type": "command_lifecycle", "command_uuid": "one", "state": "queued"});
+    said(&queued);
+
+    assert_eq!(told, [vec![], vec![true], vec![false], vec![]]);
+    assert_eq!(said(&ended), Vec::<bool>::new());
+}
+
+#[test]
 fn reads_an_agy_turn_into_the_shared_steps_and_asks_before_the_command() {
     let lines = received("agy-turn.jsonl");
     let mut stream = AgyStream::new(PROJECT);

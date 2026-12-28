@@ -60,6 +60,7 @@ impl Session {
             None => Some((text.to_owned(), images.to_vec())),
         };
         self.busy = true;
+        self.answered = false;
         self.needs_attention = false;
         self.status = if was_busy { "Sending guidance…" } else { "Working…" }.into();
         self.place_hooks();

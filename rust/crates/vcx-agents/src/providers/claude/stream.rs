@@ -92,6 +92,8 @@ pub struct ClaudeStream {
     pub mode: String,
     pub stopped: bool,
     pub sending_now: bool,
+    /// Claude ended its answer (`end_turn`); the turn's result can come seconds later.
+    answered: bool,
     pub pending_users: Vec<String>,
     /// Prompts Claude holds in its queue (`command_lifecycle` "queued"), by the id Claude was sent, not yet taken into a turn.
     queued_users: HashSet<String>,
@@ -143,6 +145,7 @@ impl ClaudeStream {
             mode: mode.into(),
             stopped: false,
             sending_now: false,
+            answered: false,
             pending_users: Vec::new(),
             queued_users: HashSet::new(),
             remote: HashMap::new(),
@@ -481,6 +484,17 @@ impl ClaudeStream {
             Some("message_start") => {
                 self.message_id = event.get("message").and_then(|m| m.get("id")).and_then(Value::as_str).map_or_else(new_id, str::to_owned);
                 self.said = None;
+                if std::mem::take(&mut self.answered) {
+                    out.push(self.event("vcx/answered", object(json!({"answered": false}))));
+                }
+            }
+            Some("message_delta") => {
+                let ended = event.get("delta").is_some_and(|delta| delta["stop_reason"] == "end_turn");
+                let next_waits = self.pending_users.iter().any(|id| self.queued_users.contains(id));
+                if ended && !next_waits && !self.stopped {
+                    self.answered = true;
+                    out.push(self.event("vcx/answered", object(json!({"answered": true}))));
+                }
             }
             Some("content_block_start") => {
                 let block = obj(event.get("content_block"));

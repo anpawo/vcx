@@ -42,7 +42,7 @@ impl Linked {
 
     /// Ran since it was linked, has answered since, and nothing of it runs, waits or asks him: the host keeps its reports.
     fn finished(&self) -> bool {
-        let idle = self.summary.as_ref().is_some_and(|summary| summary.state == "ready" && !summary.draft);
+        let idle = self.summary.as_ref().is_some_and(|summary| summary.state == "ready" && summary.idle && !summary.draft);
         !self.ending && idle && self.question().is_none() && self.output.answer.is_some() && self.ran_after.as_ref().is_some_and(|before| *before != self.output.answer)
     }
 

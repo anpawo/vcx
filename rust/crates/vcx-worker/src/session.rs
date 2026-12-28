@@ -134,6 +134,8 @@ pub struct Session {
     pub status: String,
     pub ready: bool,
     pub busy: bool,
+    /// The running turn's answer is whole, only its end is still to come: shown as finished, a message still joins the turn.
+    answered: bool,
     /// Its idle agent was stopped; the next prompt starts it again.
     pub asleep: bool,
     pub needs_attention: bool,

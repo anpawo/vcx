@@ -9,7 +9,7 @@ use vcx_config::provider::Subagents;
 
 const ASKED_REQUESTS: [&str; 3] = ["item/tool/requestUserInput", "item/commandExecution/requestApproval", "item/fileChange/requestApproval"];
 const WEBSOCKET_FALLBACK: &str = "Falling back from WebSockets to HTTPS transport";
-const STATUS_EVENTS: [&str; 10] = ["vcx/asleep", "vcx/launch", "vcx/model", "vcx/context", "vcx/tokens", "vcx/catalog", "vcx/backgroundTasks", "vcx/userQueue", "vcx/callHookStarted", "vcx/callHookEnded"];
+const STATUS_EVENTS: [&str; 11] = ["vcx/answered", "vcx/asleep", "vcx/launch", "vcx/model", "vcx/context", "vcx/tokens", "vcx/catalog", "vcx/backgroundTasks", "vcx/userQueue", "vcx/callHookStarted", "vcx/callHookEnded"];
 
 impl Session {
     /// Applies an agent request: a question or an approval waits for the frontend, anything else is declined.
@@ -74,6 +74,7 @@ impl Session {
                     self.interrupt = Interrupt::Ready;
                 }
                 self.busy = true;
+                self.answered = false;
                 self.needs_attention = false;
                 self.status = "Working…".into();
                 if self.stop_requested {
@@ -214,10 +215,33 @@ impl Session {
 
     /// `restarting`: the step was stopped to restart on a live network, which needs no notice. Gives the prompt
     /// Shift+Return stopped the turn for.
+    /// Notes how long the turn took on its answer, and gives that item's id.
+    fn time_answer(&mut self) -> Option<String> {
+        let last = self.rows.iter().rev().find(|row| row.kind == "assistant" || row.kind == "user");
+        let item = last.filter(|row| row.kind == "assistant").and_then(|row| row.items.last()).cloned()?;
+        let seconds = self.prompt_sent_at().map(|sent| (crate::fallback::now() - sent).max(0.0).round());
+        let data = self.items.get_mut(&item)?;
+        if let Some(seconds) = seconds {
+            data.insert("turnSeconds".into(), json!(seconds));
+        }
+        self.dirty_items.insert(item.clone());
+        Some(item)
+    }
+
+    /// The agent ended its answer before its turn, or writes again after all.
+    pub(super) fn answer_moved(&mut self, answered: bool) {
+        self.answered = answered;
+        if answered {
+            self.flush();
+            self.time_answer();
+        }
+    }
+
     fn turn_completed(&mut self, status: &TurnStatus, error: Option<&str>, restarting: bool) -> Option<Effect> {
         self.flush();
         self.turn_id = None;
         self.busy = false;
+        self.answered = false;
         self.stop_requested = false;
         self.interrupt = Interrupt::Waiting;
         // Codex sends no item/completed for a command its stopped turn cut short; Claude reports it failed.
@@ -232,16 +256,8 @@ impl Session {
             }
         }
         if *status == TurnStatus::Completed {
-            let last = self.rows.iter().rev().find(|row| row.kind == "assistant" || row.kind == "user");
-            if let Some(item) = last.filter(|row| row.kind == "assistant").and_then(|row| row.items.last()).cloned() {
-                let seconds = self.prompt_sent_at().map(|sent| (crate::fallback::now() - sent).max(0.0).round());
-                if let Some(data) = self.items.get_mut(&item) {
-                    data.insert("endedTurn".into(), json!(true));
-                    if let Some(seconds) = seconds {
-                        data.insert("turnSeconds".into(), json!(seconds));
-                    }
-                    self.dirty_items.insert(item);
-                }
+            if let Some(data) = self.time_answer().and_then(|item| self.items.get_mut(&item)) {
+                data.insert("endedTurn".into(), json!(true));
             }
         }
         self.permissions.clear();

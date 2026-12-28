@@ -388,6 +388,23 @@ fn says_why_a_tool_call_is_held_until_its_hook_ends() {
 }
 
 #[test]
+fn says_the_answer_is_whole_until_the_agent_writes_again_or_he_does() {
+    let mut session = opened();
+    let answered = |whole: bool| event(json!({"method": "vcx/answered", "params": {"answered": whole}}));
+    let shown = |session: &Session| (session.metadata()["busy"].clone(), session.metadata()["answered"].clone());
+    session.event(&event(json!({"method": "turn/started", "params": {"turn": {"id": "1"}}})));
+
+    session.event(&answered(true));
+    let whole = shown(&session);
+    session.event(&answered(false));
+    let again = shown(&session);
+    session.event(&answered(true));
+    session.begin_send("one more thing", &[], None, None, false);
+
+    assert_eq!((whole, again, shown(&session)), ((json!(true), json!(true)), (json!(true), json!(false)), (json!(true), json!(false))));
+}
+
+#[test]
 fn counts_codex_subagents_once_and_drops_them_on_exit() {
     let mut session = opened();
     let activity = |kind, id| event(json!({"method": "item/completed", "params": {"threadId": "T", "item": {

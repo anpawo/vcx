@@ -77,12 +77,21 @@ fn draft_view(draft: &[Value]) -> Value {
 
 fn meta(state: &SessionState) -> Value {
     let mut view: Object = PAGE_META_KEYS.iter().filter_map(|key| state.meta.get(*key).map(|value| ((*key).to_owned(), value.clone()))).collect();
+    if state.meta.contains_key("busy") {
+        view.insert("busy".into(), json!(working(&state.meta)));
+    }
     view.insert("modelLabel".into(), json!(model_label(&state.meta)));
     if let Some(provider) = state.meta.get("account").and_then(|account| account.get("provider")).filter(|provider| provider.is_string()) {
         view.insert("provider".into(), provider.clone());
     }
     view.insert("requests".into(), Value::Array(requests::views(state.meta.get("permissions"))));
     Value::Object(view)
+}
+
+/// A turn runs and its answer is not whole yet: what every frontend shows as working.
+pub fn working(meta: &Object) -> bool {
+    let flag = |key: &str| meta.get(key) == Some(&Value::Bool(true));
+    flag("busy") && !flag("answered")
 }
 
 /// The model this session runs, an alias by the id it stands for, where a session that never connected holds its
@@ -312,6 +321,14 @@ mod tests {
         assert_eq!(view["rows"][1]["items"][0]["title"], "ls");
         assert_eq!(view["rows"][1]["items"][0]["output"], "a\nb\nExit: 0");
         assert_eq!(view["rows"][2]["items"][0]["html"], "<p><strong>done</strong></p>\n");
+    }
+
+    #[test]
+    fn shows_a_whole_answer_as_finished_before_its_turn_ends() {
+        let mut state = state();
+        state.meta.insert("answered".into(), json!(true));
+
+        assert_eq!(full(&state)["meta"]["busy"], false);
     }
 
     #[test]

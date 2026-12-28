@@ -99,6 +99,8 @@ pub(crate) struct Win {
     pub session_id: String,
     pub socket: PathBuf,
     pub cwd: String,
+    /// The conversation it was opened to resume.
+    resume: Option<String>,
     pub record_id: Option<String>,
     pub summary: Option<Summary>,
     /// Page messages carrying a worker revision, by serial, with when the revision arrived.

@@ -5,7 +5,7 @@
 //! - Here, against the running app: `--cwd`/`-C <folder>`, `--resume`/`-r [id]`, `--focus`, `--` and bare
 //!   words (the first prompt), `--sessions`, `--send <window> [--from <window>] <text…|->`, `--set-dir <window|self>
 //!   <folder>`, `--set-model <window|self|all> [provider] [model] [effort]`, `--set-account <window|self> <account> [prompt]`, `--close <window>`, `--version`, `--help`,
-//!   `--runtime-protocol`; and `--windowless` (the app with no window shown, for checks).
+//!   `--runtime-protocol`, `--take-phone [pid]` (a session of the phone server moves into a window); and `--windowless` (the app with no window shown, for checks).
 //! - A background run (`vcx_headless::run`): `-p`/`--print`/`--headless`, `--ensure-qwen`, `--check-denied-tools` and
 //!   `--check-tools` (what a run's own permission hooks call), and with `-p`
 //!   `--provider`, `--codex`, `--output-format`, `--input-format`, `--model`, `--resume`, `--fork-session`,
@@ -21,6 +21,7 @@ pub mod control;
 pub mod fleet;
 pub mod launcher;
 pub mod parse;
+mod providers;
 
 pub use commands::{Context, run};
 pub use parse::{Command, EVERY_WINDOW, Open, USAGE, parse};

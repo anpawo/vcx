@@ -35,6 +35,12 @@ fn shows_session(session: &str, window: &str, thread: Option<&str>, records: [Op
     window.eq_ignore_ascii_case(session) || thread.is_some_and(|thread| thread == session || thread.split_once(':').is_some_and(|(_, id)| id == session)) || (record.is_some() && records.contains(&record))
 }
 
+/// The thread a window holds: the one its worker says, or until then the one it was opened to resume, so a second
+/// request while it connects does not open it twice.
+fn thread_of<'a>(held: Option<&'a str>, resume: Option<&'a str>) -> Option<&'a str> {
+    held.or(resume)
+}
+
 /// The thread the saved record of `native:<record>` holds, read from its snapshot in a worker state folder of `states`.
 fn record_thread(session: &str, states: &[PathBuf]) -> Option<String> {
     let record = session.strip_prefix("native:").filter(|record| !record.is_empty() && record.chars().all(|c| c.is_ascii_hexdigit() || c == '-'))?;
@@ -122,7 +128,7 @@ impl App {
         let proxy = self.proxy.clone();
         let emit: pane::Emit = Arc::new(move |event| drop(proxy.send_event(AppEvent::Pane(key, event))));
         let options = pane::Options { template: self.settings.template.clone(), chart_pages: Some(self.homes.chart_pages()), wait_for_answer: false, quiet: self.windowless, titlebar: 0.0 };
-        let (session_id, cwd) = (spec.request.session_id.clone(), spec.request.cwd.clone());
+        let (session_id, cwd, resume) = (spec.request.session_id.clone(), spec.request.cwd.clone(), spec.request.resume.clone());
         let mut pane = match Pane::new(&window, Source::Worker { socket: spec.socket.clone(), request: spec.request }, &options, emit) {
             Ok(pane) => pane,
             Err(problem) => {
@@ -138,7 +144,7 @@ impl App {
             self.handoff_windows.insert(session_id.clone());
         }
         self.keys.insert(window.id(), key);
-        self.windows.insert(key, Win { window, pane, session_id, socket: spec.socket, cwd, record_id: spec.record_id, summary: None, arrived: BTreeMap::new(), titlebar, tasks_shown: Value::Null, progress_shown: Value::Null, progress_samples: Vec::new(), update_shown: Value::Null, background_shown: Value::Null, running_since: None, desktop: None, scroll: spec.scroll, state_directory: spec.state_directory, covered_since: None });
+        self.windows.insert(key, Win { window, pane, session_id, socket: spec.socket, cwd, resume, record_id: spec.record_id, summary: None, arrived: BTreeMap::new(), titlebar, tasks_shown: Value::Null, progress_shown: Value::Null, progress_samples: Vec::new(), update_shown: Value::Null, background_shown: Value::Null, running_since: None, desktop: None, scroll: spec.scroll, state_directory: spec.state_directory, covered_since: None });
         self.schedule_publish();
         Some(key)
     }
@@ -212,7 +218,7 @@ impl App {
         let held = record_thread(session, &states);
         let shown = self.windows.values().find(|win| {
             let summary = win.summary.as_ref();
-            let thread = summary.and_then(|summary| summary.thread_id.as_deref());
+            let thread = thread_of(summary.and_then(|summary| summary.thread_id.as_deref()), win.resume.as_deref());
             shows_session(session, &win.session_id, thread, [win.record_id.as_deref(), summary.and_then(|summary| summary.record_id.as_deref())]) || (held.is_some() && thread == held.as_deref())
         });
         if let Some(id) = shown.map(|win| win.session_id.clone()) {
@@ -241,6 +247,14 @@ mod tests {
         let found = ["ab12", "c-1", "claude:c-1", "native:R9", "R9", "c-2", "native:R8"].map(window);
 
         assert_eq!(found, [true, true, true, true, false, false, false]);
+    }
+
+    #[test]
+    fn finds_a_window_still_connecting_by_the_conversation_it_resumes() {
+        let window = |held, session| shows_session(session, "AB12", thread_of(held, Some("claude:c-1")), [None, None]);
+
+        assert!(window(None, "claude:c-1"));
+        assert!(!window(Some("claude:c-2"), "claude:c-1"));
     }
 
     #[test]

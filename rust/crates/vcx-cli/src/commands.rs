@@ -2,7 +2,7 @@
 //! so tests read what the user would see.
 
 use crate::parse::{Command, USAGE};
-use crate::{chart, control, fleet};
+use crate::{chart, control, fleet, providers};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -72,6 +72,8 @@ pub fn run(command: Command, context: &Context, stdin: &mut dyn Read, out: &mut 
         Command::Tasks { to } => ask(context, json!({"tasks": {"to": to, "threads": context.threads}}))
             .and_then(|answer| say(out, &answer["tasks"].to_string())),
         Command::UnlinkSession { id } => session_action(context, json!({"unlinkSession": {"id": id}}), out),
+        Command::TakePhone { pid: None } => providers::hook(),
+        Command::TakePhone { pid: Some(pid) } => providers::take(context, pid),
         // A run keeps the process to itself, its own stdin and output too.
         Command::Background(arguments) => return vcx_headless::run(&context.homes.worker(), &arguments),
         Command::Chart(arguments) => return chart::run(&context.homes.chart_pages(), &arguments, out, err),

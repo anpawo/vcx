@@ -12,7 +12,7 @@ use vcx_config::Homes;
 
 /// The flags a line may start with.
 const FLAGS: &[&str] = &[
-    "--focus", "-p", "--print", "--headless", "--ensure-qwen", "--send", "--set-model", "--set-account", "--set-dir", "--close", "--sessions",
+    "--focus", "-p", "--print", "--headless", "--ensure-qwen", "--send", "--set-model", "--set-account", "--set-dir", "--close", "--sessions", "--take-phone",
     "--version", "--help", "--runtime-protocol", "--cwd", "-C", "--resume", "-r", "--",
 ];
 /// A background run's own flags, which follow a `-p`.

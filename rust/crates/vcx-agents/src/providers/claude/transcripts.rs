@@ -1,5 +1,6 @@
 //! Where Claude keeps a conversation, so a process can `--resume` it.
 
+use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
 /// Whether Claude keeps a transcript of this conversation, so the process can `--resume` it. A closed session's
@@ -12,7 +13,19 @@ pub(super) fn saved(id: &str, config: &Path, cwd: &str, restore: bool) -> bool {
         let _ = std::process::Command::new("/usr/bin/python3").arg("-I").arg(archive).args(["restore", id]).arg(transcript(config, cwd, id))
             .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     }
-    std::fs::read_dir(config.join("projects")).into_iter().flatten().flatten().any(|project| project.path().join(format!("{id}.jsonl")).exists())
+    let kept: Vec<PathBuf> = std::fs::read_dir(config.join("projects")).into_iter().flatten().flatten().map(|project| project.path().join(format!("{id}.jsonl"))).filter(|file| file.exists()).collect();
+    let (blank, spoken): (Vec<_>, Vec<_>) = kept.into_iter().partition(|file| is_blank(file));
+    if spoken.is_empty() {
+        // Claude finds no conversation to resume in it, yet refuses to start one under an id that has a file.
+        blank.iter().for_each(|file| drop(std::fs::remove_file(file)));
+    }
+    !spoken.is_empty()
+}
+
+/// A transcript with only its titles, as a phone session taken at its first prompt leaves: each entry of the
+/// conversation itself has a `uuid`.
+fn is_blank(file: &Path) -> bool {
+    std::fs::File::open(file).is_ok_and(|file| std::io::BufReader::new(file).lines().all(|line| line.is_ok_and(|line| !line.contains(r#""uuid":"#))))
 }
 
 /// Claude keeps a folder's sessions under `projects/` in the folder's path with each character but a letter or digit
@@ -35,6 +48,21 @@ pub(super) fn carry(config: &Path, cwd: &str, folder: &Path, id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn starts_anew_a_session_whose_transcript_has_only_titles_and_resumes_one_with_messages() {
+        let config = std::env::temp_dir().join(format!("vcx-blank-transcript-{}", std::process::id()));
+        let folder = config.join("projects").join("-work");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("titled.jsonl"), "{\"type\":\"custom-title\",\"sessionId\":\"titled\"}\n").unwrap();
+        std::fs::write(folder.join("spoken.jsonl"), "{\"type\":\"custom-title\"}\n{\"type\":\"user\",\"uuid\":\"u-1\"}\n").unwrap();
+
+        let found = ["titled", "spoken", "missing"].map(|id| saved(id, &config, "/work", false));
+        let left = ["titled", "spoken"].map(|id| folder.join(format!("{id}.jsonl")).exists());
+
+        std::fs::remove_dir_all(&config).unwrap();
+        assert_eq!((found, left), ([false, true, false], [false, true]));
+    }
 
     #[test]
     fn a_session_whose_folder_is_gone_resumes_from_the_closest_folder_still_there() {

@@ -46,6 +46,8 @@ const REMOTE_CONTROL_WAITS: [u64; 3] = [0, 5, 20];
 pub const SLEEP_AFTER: Duration = Duration::from_secs(20 * 60);
 /// How often a quiet process that still has something running (a background task, a pending wakeup) is looked at again.
 const SLEEP_RECHECK: Duration = Duration::from_secs(60);
+/// The Remote Control session a new claude goes on in, rather than opening one of its own.
+const REMOTE_SESSION_VARIABLE: &str = "CLAUDE_BRIDGE_REATTACH_SESSION";
 
 pub struct ClaudeOptions {
     /// A fixed command (a fixture agent) replaces `claude` and skips the sign-in check and Remote Control.
@@ -195,11 +197,20 @@ impl ClaudeConnection {
         generation
     }
 
+    /// The phone session this conversation was started in, when it was not started here.
+    fn phone_session(&self) -> Option<String> {
+        vcx_config::phone::remote(&vcx_config::WorkerHomes::from_env().state, self.stream.borrow().session_id())
+    }
+
     async fn sleep_when_idle(self: Rc<Self>, generation: u64) {
         loop {
             tokio::time::sleep(SLEEP_AFTER.saturating_sub(self.last_activity.get().elapsed()).max(SLEEP_RECHECK)).await;
             if !self.current(generation) || !self.running() {
                 return;
+            }
+            // His phone cannot reach a stopped claude, and that is where he goes on with this one.
+            if self.phone_session().is_some() {
+                continue;
             }
             let quiet = self.last_activity.get().elapsed() >= SLEEP_AFTER;
             if quiet && self.waiting.borrow().is_empty() && self.stream.borrow().may_sleep(Instant::now()) {
@@ -273,7 +284,14 @@ impl ClaudeConnection {
         let arguments = self.arguments(resume);
         let (cwd, id) = { let stream = self.stream.borrow(); (stream.initial_directory.clone(), stream.session_id().to_owned()) };
         transcripts::carry(&self.options.paths.config, &cwd, crate::process::standing(Path::new(&cwd)), &id);
-        let launch = Launch { command: &arguments, cwd: Path::new(&cwd), environment: self.options.environment.as_deref(), log: self.options.log.as_deref() };
+        let mut environment = self.options.environment.clone();
+        // The phone session is his own login's: an account on a token cannot answer it.
+        if let (Some(environment), Some(remote)) = (&mut environment, self.phone_session())
+            && !environment.iter().any(|(key, _)| key == vcx_config::provider::claude::TOKEN_VARIABLE)
+        {
+            environment.push((REMOTE_SESSION_VARIABLE.into(), remote));
+        }
+        let launch = Launch { command: &arguments, cwd: Path::new(&cwd), environment: environment.as_deref(), log: self.options.log.as_deref() };
         let (process, lines) = Lines::spawn(launch).map_err(|error| failure(format!("Cannot start Claude: {error}")))?;
         self.emit("vcx/launch", json!({"arguments": arguments, "pid": process.pid}));
         self.hooked.set(false);

@@ -1,0 +1,108 @@
+//! `vcx --take-phone`: a session `claude remote-control` started for his phone moves into a VCX window. The server
+//! starts each session as a claude of its own that no window can read, so that claude is stopped and the window's own
+//! goes on in the same conversation and the same phone session. What he had just sent is not lost: Remote Control gives
+//! a prompt no claude has taken again to the next one that connects (28/12/2026: once, and no older prompt with it).
+
+use crate::{Context, Open, launcher};
+use serde_json::Value;
+use std::os::unix::process::CommandExt;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+use vcx_config::{Provider, phone};
+
+/// Set to `bridge` in the hooks of a session the server started, and in no other.
+const KIND_VARIABLE: &str = "CLAUDE_CODE_ENVIRONMENT_KIND";
+const PID_VARIABLE: &str = "CLAUDE_PID";
+/// What only a claude started by the server has among its arguments.
+const SERVED: &str = "--sdk-url";
+const EXIT_WAIT: Duration = Duration::from_secs(5);
+const EXIT_POLL: Duration = Duration::from_millis(50);
+
+#[derive(Debug, PartialEq)]
+struct Served {
+    session: String,
+    remote: String,
+    cwd: String,
+}
+
+/// The `UserPromptSubmit` hook of the phone server's sessions. It holds the prompt while a process of its own, which
+/// outlives claude, takes the session; when that one fails, the prompt goes on where it was.
+pub fn hook() -> Result<(), String> {
+    if std::env::var(KIND_VARIABLE).as_deref() != Ok("bridge") {
+        return Ok(());
+    }
+    let pid = std::env::var(PID_VARIABLE).map_err(|_| "This hook runs in no Claude session.")?;
+    // Under the name `vcx`, which is what asks `open` for the window.
+    let program = std::env::args_os().next().unwrap_or_else(|| "vcx".into());
+    let mut taker = Command::new(program).args(["--take-phone", &pid]).process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::inherit())
+        .spawn().map_err(|error| format!("Cannot take the phone session: {error}."))?;
+    taker.wait().map(drop).map_err(|error| error.to_string())
+}
+
+/// Stops the server's claude `pid` and becomes `open` on a window that goes on with its conversation.
+pub fn take(context: &Context, pid: i32) -> Result<(), String> {
+    let arguments = Command::new("/bin/ps").args(["-ww", "-o", "args=", "-p", &pid.to_string()]).output().map_err(|error| error.to_string())?;
+    if !String::from_utf8_lossy(&arguments.stdout).split_whitespace().any(|word| word == SERVED) {
+        return Err(format!("{pid} is no session of the phone server."));
+    }
+    let served = registered(&context.home, pid)?;
+    phone::remember(&context.homes.worker_state(), &served.session, &served.remote)?;
+    stop(pid)?;
+    let cwd = served.cwd.clone();
+    Err(launcher::open_window(Some(Open { cwd: served.cwd, resume: Some(Provider::Claude.native_thread(&served.session)), ..Open::default() }), Path::new(&cwd)))
+}
+
+/// Claude's own registry of its running sessions.
+fn registered(home: &Path, pid: i32) -> Result<Served, String> {
+    let file = home.join(format!(".claude/sessions/{pid}.json"));
+    let entry: Value = std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok()).ok_or_else(|| format!("Claude session {pid} is not registered."))?;
+    let field = |key: &str| entry[key].as_str().filter(|value| !value.is_empty()).map(str::to_owned).ok_or_else(|| format!("Claude session {pid} has no {key}."));
+    Ok(Served { session: field("sessionId")?, remote: field("bridgeSessionId")?, cwd: field("cwd")? })
+}
+
+/// Killed rather than asked: a claude that ends by itself could first answer the prompt the hook holds.
+fn stop(pid: i32) -> Result<(), String> {
+    let signal = |name: &str| Command::new("/bin/kill").args([name, &pid.to_string()]).stderr(Stdio::null()).status().is_ok_and(|status| status.success());
+    signal("-KILL");
+    let deadline = Instant::now() + EXIT_WAIT;
+    while signal("-0") {
+        if Instant::now() > deadline {
+            return Err(format!("Claude session {pid} does not stop."));
+        }
+        std::thread::sleep(EXIT_POLL);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_conversation_and_its_phone_session_from_claudes_registry() {
+        let home = std::env::temp_dir().join(format!("vcx-served-{}", std::process::id()));
+        std::fs::create_dir_all(home.join(".claude/sessions")).unwrap();
+        std::fs::write(home.join(".claude/sessions/7.json"), r#"{"sessionId":"S","bridgeSessionId":"session_1","cwd":"/work"}"#).unwrap();
+        std::fs::write(home.join(".claude/sessions/8.json"), r#"{"sessionId":"S","cwd":"/work"}"#).unwrap();
+
+        let read = [7, 8, 9].map(|pid| registered(&home, pid).ok());
+
+        std::fs::remove_dir_all(&home).unwrap();
+        assert_eq!(read, [Some(Served { session: "S".into(), remote: "session_1".into(), cwd: "/work".into() }), None, None]);
+    }
+
+    #[test]
+    fn leaves_a_process_the_phone_server_did_not_start_running() {
+        let home = std::env::temp_dir();
+        let context = Context { homes: vcx_config::Homes::under(&home), threads: Vec::new(), home };
+        let mut other = Command::new("/bin/sleep").arg("30").spawn().unwrap();
+
+        let refused = take(&context, other.id() as i32);
+
+        let running = other.try_wait().unwrap().is_none();
+        other.kill().unwrap();
+        other.wait().unwrap();
+        assert!(refused.is_err() && running);
+    }
+}

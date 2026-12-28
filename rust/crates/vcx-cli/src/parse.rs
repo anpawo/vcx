@@ -30,6 +30,7 @@ fn usage() -> String {
        vcx-rust --background-sessions
        vcx-rust --tasks <window id or name | self>
        vcx-rust --unlink-session <linked session id>
+       vcx-rust --take-phone [pid of a phone session]
        vcx-rust --chart CSV --time COLUMN --series COLUMN [--series COLUMN] [--title TITLE] [--scale linear|log]
        vcx-rust -p [--provider {headless}] [--output-format text|json|stream-json] [PROMPT…]
        vcx-rust {ensure}--runtime-protocol | --version | --help")
@@ -73,6 +74,8 @@ pub enum Command {
     /// The window's Tasks panel, as JSON.
     Tasks { to: String },
     UnlinkSession { id: String },
+    /// The phone server's session `pid`, or from its own hook the one that runs it, moves into a window.
+    TakePhone { pid: Option<i32> },
     /// `vcx_headless::run` with these words.
     Background(Vec<String>),
     Chart(Vec<String>),
@@ -119,6 +122,11 @@ pub fn parse(arguments: &[String], cwd: &Path) -> Result<Command, String> {
         Some("--tasks") => return match rest {
             [to] => Ok(Command::Tasks { to: to.clone() }),
             _ => Err("--tasks needs a window ID, a name or self.".into()),
+        },
+        Some("--take-phone") => return match rest {
+            [] => Ok(Command::TakePhone { pid: None }),
+            [pid] => pid.parse().ok().filter(|pid| *pid > 1).map(|pid| Command::TakePhone { pid: Some(pid) }).ok_or_else(|| format!("{pid} is not a process id.")),
+            _ => Err("--take-phone takes one process id, or none from a hook.".into()),
         },
         Some("--unlink-session") => return match rest {
             [id] => Ok(Command::UnlinkSession { id: id.clone() }),

@@ -4,6 +4,7 @@
 pub mod history;
 pub mod homes;
 pub mod json;
+pub mod phone;
 pub mod process;
 pub mod provider;
 pub mod settings;

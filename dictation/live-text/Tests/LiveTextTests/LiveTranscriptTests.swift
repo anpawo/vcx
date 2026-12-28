@@ -1,0 +1,114 @@
+import Testing
+@testable import LiveText
+
+private let rate = Stretch.sampleRate
+
+/// `seconds` of a loud tone, or of silence.
+private func sound(_ seconds: Double, loud: Bool = true) -> [Float] {
+    (0..<Int(seconds * Double(rate))).map { loud ? ($0 % 40 < 20 ? 0.3 : -0.3) : 0 }
+}
+
+/// A hearing whose words follow each other, `each` seconds apart.
+private func hearing(_ text: String, _ confidence: Float = 0.95, each: Double = 0.5) -> Hearing {
+    let words = text.split(separator: " ")
+    let tokens = words.enumerated().map { Hearing.Token((" " + $1), start: Double($0) * each, end: Double($0 + 1) * each) }
+    return Hearing(text: text, confidence: confidence, tokens: tokens)
+}
+
+@Test func `corrects the text being said and settles none of it`() async throws {
+    var transcript = LiveTranscript()
+
+    transcript.hear(sound(1))
+    let first = try await transcript.pass { _ in hearing("Fais un coche") }
+    transcript.hear(sound(1))
+    let second = try await transcript.pass { _ in hearing("Fais un push sur la branche") }
+
+    #expect(first == Change(settled: "", live: "Fais un coche"))
+    #expect(second == Change(settled: "", live: "Fais un push sur la branche"))
+}
+
+@Test func `settles a finished sentence and hears again only what follows it`() async throws {
+    var transcript = LiveTranscript()
+    transcript.hear(sound(4.9) + sound(0.1, loud: false) + sound(5))
+
+    let change = try await transcript.pass { _ in hearing("Il faut corriger ça vite. Ensuite tu lances le build", each: 1) }
+
+    #expect(change == Change(settled: "Il faut corriger ça vite.", live: " Ensuite tu lances le build"))
+    #expect(abs(transcript.stretch.seconds - 5.05) < 0.05)
+}
+
+@Test func `keeps an open sentence through a pause and settles it after a long one`() async throws {
+    var transcript = LiveTranscript()
+    transcript.hear(sound(4) + sound(1, loud: false))
+    let paused = try await transcript.pass { _ in hearing("Est-ce que tu peux...") }
+
+    transcript.hear(sound(1.2, loud: false))
+    let left = try await transcript.pass { _ in hearing("Est-ce que tu peux...") }
+
+    #expect(paused.settled == "")
+    #expect(left == Change(settled: "Est-ce que tu peux...", live: ""))
+}
+
+@Test func `refuses a pass that slips into English and keeps the French shown`() async throws {
+    var transcript = LiveTranscript()
+    transcript.hear(sound(4))
+    _ = try await transcript.pass { _ in hearing("il faut modifier le texte en direct pour enlever", 0.97) }
+    transcript.hear(sound(1))
+
+    var passes = 0
+    let change = try await transcript.pass { _ in
+        passes += 1
+        return passes < 3 ? hearing("modify the text live to take out the mother", 0.8) : hearing("Enlever les mots")
+    }
+
+    #expect(change == Change(settled: "il faut modifier le texte en direct pour", live: " enlever les mots"))
+}
+
+@Test func `takes the surer of two passes when the first one slips`() async throws {
+    var transcript = LiveTranscript()
+    transcript.hear(sound(4))
+    _ = try await transcript.pass { _ in hearing("il me fait toujours les mêmes exemples de test", 0.95) }
+
+    var passes = 0
+    let change = try await transcript.pass { _ in
+        passes += 1
+        return passes == 1 ? hearing("he always does the same", 0.78) : hearing("il me fait toujours les mêmes exemples de test et là", 0.96)
+    }
+
+    #expect(change == Change(settled: "", live: "il me fait toujours les mêmes exemples de test et là"))
+}
+
+@Test func `cuts a sentence that never ends and joins both halves in lower case`() async throws {
+    var transcript = LiveTranscript()
+    let words = Array(repeating: "mot", count: 26).joined(separator: " ")
+    transcript.hear(sound(6) + sound(0.5, loud: false) + sound(6.5))
+
+    let cut = try await transcript.pass { _ in hearing(words) }
+    let end = try await transcript.pass(last: true) { _ in hearing("Et la suite.") }
+
+    #expect(cut.settled.split(separator: " ").count == 13)
+    #expect(end == Change(settled: " et la suite.", live: ""))
+}
+
+@Test func `writes nothing for silence and never asks the model about it`() async throws {
+    var transcript = LiveTranscript()
+    transcript.hear(sound(5, loud: false))
+
+    let change = try await transcript.pass { _ in
+        Issue.record("heard silence")
+        return hearing("Merci.")
+    }
+
+    #expect(change == Change(settled: "", live: ""))
+    #expect(transcript.stretch.seconds == LiveTranscript.keptSilenceSeconds)
+}
+
+@Test func `takes a short text heard otherwise without cutting it`() async throws {
+    var transcript = LiveTranscript()
+    transcript.hear(sound(1))
+    _ = try await transcript.pass { _ in hearing("Je te donne un nom", 0.98) }
+
+    let change = try await transcript.pass { _ in hearing("Il était changé", 0.8) }
+
+    #expect(change == Change(settled: "", live: "Il était changé"))
+}

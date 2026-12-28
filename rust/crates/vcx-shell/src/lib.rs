@@ -6,6 +6,7 @@ pub mod bridge;
 pub mod chart;
 pub mod check;
 pub mod composer;
+pub mod dictation;
 pub mod front;
 pub mod input;
 pub mod link;

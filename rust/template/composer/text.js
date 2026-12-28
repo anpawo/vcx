@@ -90,14 +90,33 @@ export function restore(draft) {
 }
 
 // Through the editing commands, so ⌘Z takes it back like typing; `applying` keeps it from counting as his edit.
-export function replace(start, end, text) {
+export function replace(start, end, text, written = () => {}) {
   input.focus();
   input.setSelectionRange(start, end);
   applying = true;
   const done = text ? document.execCommand('insertText', false, text) : start === end || document.execCommand('delete');
   applying = false;
   if (!done) input.setRangeText(text, start, end, 'end');
+  written();
   edited();
+}
+
+// `text` in place of `start` to `end`, written with no focus taken: his caret stays where he put it, and follows the end
+// of the range when it stood there. `written` runs once the text is in, before anything is drawn from it.
+export function revise(start, end, text, written = () => {}) {
+  const old = input.value.slice(start, end);
+  let same = 0;
+  while (same < Math.min(old.length, text.length) && old[same] === text[same]) same += 1;
+  if (old === text) return written(), refresh();
+  const place = at => (at >= end ? at + text.length - old.length : Math.min(at, start + text.length));
+  const caret = [input.selectionStart, input.selectionEnd].map(place);
+  if (document.activeElement === input) replace(start + same, end, text.slice(same), written);
+  else {
+    input.setRangeText(text.slice(same), start + same, end, 'preserve');
+    written();
+    edited();
+  }
+  input.setSelectionRange(...caret);
 }
 
 export function setText(text) {

@@ -1810,10 +1810,10 @@ fn lists_the_keyboard_shortcuts_by_group_with_shared_keys_in_two_groups(page: &P
     let shown = tab(page, "Keys")?;
 
     same(&shown["parts"], json!([["Textbox"], ["Chat"], ["Window"]]), "the groups")?;
-    same(&json!(shown["rows"].as_array().map(Vec::len)), json!(18), "the shortcuts")?;
+    same(&json!(shown["rows"].as_array().map(Vec::len)), json!(19), "the shortcuts")?;
     same(&shown["rows"][1], json!(["⇧", "↩", "New line"]), "what Shift-Return does in the composer")?;
     same(&shown["rows"][2], json!(["⇧", "↩", "On an empty textbox, send the waiting prompt now"]), "what it does to the turn")?;
-    same(&json!([shown["rows"][8], shown["rows"][14]]), json!([["esc", "Stop the turn"], ["esc", "Close find, a preview or a panel"]]), "what Escape does in each of its two groups")?;
+    same(&json!([shown["rows"][8], shown["rows"][15]]), json!([["esc", "Stop the turn"], ["esc", "Close find, a preview or a panel"]]), "what Escape does in each of its two groups")?;
     let names = shown["rows"].as_array().into_iter().flatten().filter_map(|row| row.as_array()?.last()?.as_str()).collect::<Vec<_>>();
     check(!names.iter().any(|name| ["New window", "Open project"].contains(name)), "a removed shortcut is listed")
 }

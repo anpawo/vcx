@@ -11,6 +11,7 @@ import { recall, submit, track } from './composer/sending.js';
 import { attach, deleteAttachmentAfter, deleteAttachmentBefore, paste, stepOverAttachments, unfold } from './composer/attachments.js';
 import { flight, land, ride } from './composer/flight.js';
 import { FLIGHT_HOLD_MS, palette, RESUME_COMMAND, shared } from './composer/state.js';
+import { dictationArrived, whenWritten } from './composer/dictation.js';
 import './composer/pills.js';
 
 // The one new-line shortcut the text area carries out by itself; any other is typed in for it.
@@ -28,7 +29,7 @@ function keydown(event) {
   const handled = (() => {
     if (is('sendNow') && input.value === '' && shared.meta.busy) return post({ type: 'sendNow' }), true;
     if (is('newline')) return window.vcxKeys.combo(event) === NATIVE_NEW_LINE ? false : (replace(input.selectionStart, input.selectionEnd, '\n'), true);
-    if (is('send')) return listed ? enterInPalette() : submit(), true;
+    if (is('send')) return listed ? enterInPalette() : whenWritten(submit), true;
     if (listed && is('complete')) return choose(palette.options[palette.selected]), true;
     if (!listed && is('expandPaste')) return unfold();
     if (listed && bare && ['ArrowUp', 'ArrowDown'].includes(event.key)) return move(event.key === 'ArrowUp' ? -1 : 1), true;
@@ -62,7 +63,7 @@ function describe(next) {
 
 // Another window of the same session wrote a newer draft; one with no generation only fills an empty composer.
 function takeDraft(draft, theirs, full) {
-  if (!Array.isArray(draft)) return;
+  if (!Array.isArray(draft) || shared.dictated) return;
   if (typeof theirs === 'number' ? theirs <= shared.generation : !full || input.value !== '' || draft.length === 0) return;
   if (typeof theirs === 'number') shared.generation = theirs;
   shared.savedDraft = null;
@@ -89,7 +90,8 @@ function receive(message) {
     if (flight) queueMicrotask(land);
     if (message.meta) describe(message.meta);
     takeDraft(message.draft, message.draftGeneration, message.type === 'full');
-  } else if (message.type === 'files') filesArrived(message);
+  } else if (message.type === 'dictation') dictationArrived(message);
+  else if (message.type === 'files') filesArrived(message);
   else if (message.type === 'attach') attach(message.items);
   else if (message.type === 'commandQuery') {
     // The model picker above its chip already shows the menu a provider switch answers.
@@ -144,7 +146,7 @@ document.addEventListener('click', event => {
 });
 form.addEventListener('submit', event => {
   event.preventDefault();
-  if (!blocked()) submit();
+  if (!blocked()) whenWritten(submit);
 });
 for (const button of form.querySelectorAll('button')) button.addEventListener('mousedown', event => event.preventDefault());
 $('stop').addEventListener('click', () => post({ type: 'stop' }));

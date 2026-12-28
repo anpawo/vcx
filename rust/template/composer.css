@@ -22,6 +22,8 @@ footer { position: relative; border-top: 1px solid rgb(0 0 0 / .1); }
 /* A picture's or a paste's token is plain text the caret steps over whole, underlined in its colour. */
 #composer .marks .image-token, #composer .marks .paste-token { text-decoration: underline 1.5px var(--image-line); text-underline-offset: 3px; }
 #composer .marks .paste-token { text-decoration-color: var(--paste-line); }
+/* The words he is dictating, still being corrected. */
+#composer .marks .said { text-decoration: underline 1.5px dotted rgb(0 0 0 / .4); text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { #input { transition-duration: 1ms; } }
 /* Half a 28 px line's gap to the 34 px buttons above and below: one line or many sit as far from the top as the bottom. */
 #composer > .field { margin-block: 3px; }
@@ -40,6 +42,13 @@ footer { position: relative; border-top: 1px solid rgb(0 0 0 / .1); }
 #send, #stop { background: var(--button-blue); color: #fff; animation: button-in 200ms ease-out; }
 #send svg { width: 20px; height: 20px; stroke-width: 2.2; }
 #send.dim { opacity: .5; }
+#composer:not(.speak) > #dictate, #composer.speak > :is(#send, #stop) { display: none; }
+/* Dictation: white at rest, red with a ring swelling out of it while the microphone listens. */
+#dictate { position: relative; background: #fff; color: #000; animation: button-in 200ms ease-out; transition: box-shadow 120ms ease-out, scale 80ms ease-out, opacity 120ms ease-out, background-color 200ms ease-out, color 200ms ease-out; }
+#dictate::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+#dictate.on { background: rgb(205 66 70); color: #fff; }
+#dictate.ending { opacity: .5; }
+#dictate svg { width: 18px; height: 18px; stroke-width: 2; }
 #composer > #stop svg { width: 14px; height: 14px; stroke-width: 2.2; fill: currentColor; }
 /* Stop and send swap places as a turn starts and ends: the one shown grows in. */
 @keyframes button-in { from { opacity: 0; scale: .8; } }

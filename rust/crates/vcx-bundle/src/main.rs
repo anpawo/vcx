@@ -1,13 +1,15 @@
 //! `cargo bundle` builds VCX as `dist/VCX.app`. Nothing here launches it.
 //!
-//! `cargo bundle --install [page] [worker] [app]` upgrades the named parts of `~/Applications/VCX.app`, all three
-//! when none is named, each without rebuilding or restarting the others:
+//! `cargo bundle --install [page] [worker] [app] [dictation]` upgrades the named parts of `~/Applications/VCX.app`, all
+//! four when none is named, each without rebuilding or restarting the others:
 //! - `page`: the template folder, copied outside the signed bundle (`Homes::page`), which the running app's windows
 //!   reload live.
 //! - `worker`: `vcx-worker`; only the running workers get SIGUSR1 and exec it, keeping their sessions.
 //! - `app`: `vcx-rust`, its page (`Resources/template`, read at run time), its `Info.plist` and the `vcx` command, a link
 //!   to it in `~/.local/bin`; only a changed `vcx-rust` signals the running app, which hands its windows to the new build
 //!   once none is in sight. The other files are read at each use or at the next launch, so they restart nothing.
+//!
+//! - `dictation`: `vcx-dictation`, the Swift package in `dictation/`; it runs only while he dictates, so nothing is told.
 //!
 //! A part whose installed copy is already the same is neither replaced nor signalled. `VCX_RUST_INSTALL_DIR`,
 //! `VCX_RUST_CONFIG_HOME` and `VCX_RUST_BIN_DIR` move the install, the page folder and the command (scratch installs).
@@ -24,7 +26,7 @@ mod signal;
 use places::Places;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo bundle [--install [page] [worker] [app]]";
+const USAGE: &str = "usage: cargo bundle [--install [page] [worker] [app] [dictation]]";
 const USAGE_CODE: u8 = 2;
 
 /// What stopped the install, in a sentence.
@@ -35,19 +37,24 @@ struct Parts {
     page: bool,
     worker: bool,
     app: bool,
+    dictation: bool,
 }
 
 impl Parts {
-    const ALL: Parts = Parts { page: true, worker: true, app: true };
+    const ALL: Parts = Parts { page: true, worker: true, app: true, dictation: true };
 
     fn programs(self) -> bool {
-        self.worker || self.app
+        self.worker || self.app || self.dictation
+    }
+
+    fn every_program(self) -> bool {
+        self.worker && self.app && self.dictation
     }
 }
 
 /// Whether to install, and which parts; `None` for words this does not take.
 fn asked(words: &[String]) -> Option<(bool, Parts)> {
-    let mut parts = Parts { page: false, worker: false, app: false };
+    let mut parts = Parts { page: false, worker: false, app: false, dictation: false };
     let mut install = false;
     for word in words {
         match word.as_str() {
@@ -55,6 +62,7 @@ fn asked(words: &[String]) -> Option<(bool, Parts)> {
             "page" => parts.page = true,
             "worker" => parts.worker = true,
             "app" => parts.app = true,
+            "dictation" => parts.dictation = true,
             _ => return None,
         }
     }
@@ -78,8 +86,8 @@ fn main() -> ExitCode {
 }
 
 fn run(install: bool, parts: Parts, places: &Places) -> Outcome {
-    if install && parts.worker != parts.app && !places.installed.is_dir() {
-        return Err(format!("{} is not installed yet: run --install with both worker and app first", places.installed.display()));
+    if install && parts.programs() && !parts.every_program() && !places.installed.is_dir() {
+        return Err(format!("{} is not installed yet: run --install with no part named first", places.installed.display()));
     }
     if parts.programs() {
         build::bundle(install, parts, places)?;
@@ -91,6 +99,9 @@ fn run(install: bool, parts: Parts, places: &Places) -> Outcome {
     let changed = if parts.programs() { install::bundle(parts, places)? } else { install::Changed::default() };
     if parts.app {
         command::install(places)?;
+    }
+    if parts.dictation {
+        install::prepare_dictation(places);
     }
     // The app reads the page folder only at launch: the first page installed restarts it once.
     signal::update(&places.installed, changed.worker, changed.app || first_page)
@@ -108,7 +119,7 @@ mod tests {
     fn takes_every_part_when_none_is_named() {
         assert_eq!(asked(&words("")), Some((false, Parts::ALL)));
         assert_eq!(asked(&words("--install")), Some((true, Parts::ALL)));
-        assert_eq!(asked(&words("--install app page")), Some((true, Parts { page: true, worker: false, app: true })));
+        assert_eq!(asked(&words("--install app page")), Some((true, Parts { page: true, worker: false, app: true, dictation: false })));
     }
 
     #[test]

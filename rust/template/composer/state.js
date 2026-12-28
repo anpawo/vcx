@@ -18,4 +18,6 @@ export const shared = {
   // once the command ran.
   savedDraft: null,
   pointing: false,
+  // While he dictates, where the words still being corrected stand in the text: `{ start, end }`.
+  dictated: null,
 };

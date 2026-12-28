@@ -5,6 +5,7 @@ use crate::problem::Problem;
 use crate::bridge::{self, FromPage};
 use crate::chart;
 use crate::composer;
+use crate::dictation;
 use crate::front;
 use crate::outbox;
 use crate::renderer::{Renderer, WebView};
@@ -116,6 +117,7 @@ pub struct Pane {
     notices: Vec<Value>,
     quiet: bool,
     feeds: chart::Feeds,
+    dictation: dictation::Dictation,
     /// The session's working folder: where an `@` word looks and what a dropped file is named from.
     cwd: PathBuf,
     /// A page edit waits for the owner's `load_due_page` instead of reloading the page at once.
@@ -155,7 +157,7 @@ impl Pane {
         let feeds = chart::Feeds::new(Arc::new(move |update| to_page(PaneEvent::Chart(update))));
         let front = webview.watch_key();
         let mut pane = Self {
-            webview, store, session: Some(session), emit, load: 0, startup: Startup::new(), ready: false, styles: 0, notices: Vec::new(), quiet: options.quiet, feeds,
+            webview, store, session: Some(session), emit, load: 0, startup: Startup::new(), ready: false, styles: 0, notices: Vec::new(), quiet: options.quiet, feeds, dictation: dictation::Dictation::default(),
             cwd: PathBuf::new(), hold_pages: false, page_due: false, _watcher: watcher, _front: front,
         };
         if let Some(problem) = problem {
@@ -326,6 +328,10 @@ impl Pane {
                     Some("run" | "runInput" | "runStop") => {
                         let emit = self.emit.clone();
                         run::handle(&message, &self.cwd, Arc::new(move |reply| emit(PaneEvent::Reply(reply))));
+                    }
+                    Some("dictateStart" | "dictateCut" | "dictateStop") => {
+                        let emit = self.emit.clone();
+                        self.dictation.handle(&message, self.quiet, move |reply| emit(PaneEvent::Reply(reply)));
                     }
                     // A check never sends a message for Marius.
                     Some("draftState" | "draftResolve" | "draftSend") if self.quiet => {}

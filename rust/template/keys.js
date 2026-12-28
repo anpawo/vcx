@@ -28,6 +28,7 @@
       { id: 'complete', keys: 'tab', name: 'Complete a command', with: 'expandPaste' },
       { id: 'expandPaste', keys: 'tab', name: 'Expand the last paste', with: 'complete' },
       { id: 'stop', keys: 'escape', name: 'Stop the turn', with: 'close' },
+      { id: 'dictate', keys: 'cmd+d', name: 'Dictate, and stop dictating', anywhere: true },
       { id: 'pick', keys: 'digits', name: 'Pick an option of the open question', kind: 'digits' },
     ]],
     ['Chat', [

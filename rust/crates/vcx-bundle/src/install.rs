@@ -1,10 +1,11 @@
 //! The built bundle put in place of the installed one, file by file.
 
 use crate::files::{copy, listed, remove_empty_folders, replace, said, same};
-use crate::places::{Places, program};
+use crate::places::{DICTATION, Places, program};
 use crate::sign::{same_code, same_signature};
 use crate::{Outcome, Parts};
 use std::path::Path;
+use std::process::{Command, Stdio};
 
 /// The programs an install changed.
 #[derive(Default)]
@@ -33,6 +34,16 @@ pub fn bundle(parts: Parts, places: &Places) -> Outcome<Changed> {
     }
     println!("{replaced} files replaced in {}", installed.display());
     Ok(changed)
+}
+
+/// Gets the speech model ready now rather than at his first words: its download, then macOS compiling it for this program.
+/// Offline, the first dictation does it.
+pub fn prepare_dictation(places: &Places) {
+    println!("dictation: getting the speech model ready");
+    let ready = Command::new(program(&places.installed, DICTATION)).arg("--prepare").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    if !ready.is_ok_and(|status| status.success()) {
+        eprintln!("the speech model is not ready: the first dictation will get it");
+    }
 }
 
 fn replace_files(built: &Path, installed: &Path) -> Outcome<usize> {

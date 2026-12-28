@@ -1,7 +1,7 @@
 // What is drawn around the text: its height, the marks, the pictures, the pills and the Send button.
 
 import { $, make } from '../dom.js';
-import { icon, input, marks, pictures, strip } from './layout.js';
+import { form, icon, input, marks, pictures, strip } from './layout.js';
 import { placed, removeToken } from './text.js';
 import { catalog } from './commands.js';
 import { updatePalette } from './palette.js';
@@ -70,6 +70,11 @@ function drawMarks() {
     const end = match.index + match[0].length;
     spans.push({ at: match.index, end, node: make('span', /\s/.test(text[end] || '') ? 'locked' : 'command', match[0]) });
   }
+  const said = shared.dictated;
+  if (said && said.end > said.start) {
+    for (let at = spans.length - 1; at >= 0; at -= 1) if (spans[at].at < said.end && spans[at].end > said.start) spans.splice(at, 1);
+    spans.push({ at: said.start, end: said.end, node: make('span', 'said', text.slice(said.start, said.end)) });
+  }
   const nodes = [];
   let at = 0;
   for (const span of spans.sort((a, b) => a.at - b.at)) {
@@ -118,7 +123,10 @@ export function blocked() {
   return !input.value.startsWith('/') && (!shared.meta.ready || Boolean(shared.meta.changing));
 }
 
+// One round button at a time, so the text keeps its width: the microphone on an empty composer and while he dictates,
+// else send or stop.
 export function dimSend() {
+  form.classList.toggle('speak', Boolean(shared.dictated) || (input.value === '' && !shared.meta.busy));
   $('send').classList.toggle('dim', blocked());
   $('send').setAttribute('aria-disabled', String(blocked()));
 }

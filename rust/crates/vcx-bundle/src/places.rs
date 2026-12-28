@@ -5,6 +5,7 @@ use vcx_config::Homes;
 use vcx_config::homes::home_directory;
 
 const BUNDLE: &str = "VCX.app";
+pub const DICTATION: &str = "vcx-dictation";
 /// The package's folder as built; `cargo run` names the one it runs, which wins: a build another checkout left in the
 /// shared target or sccache keeps that checkout's path, and installed its code (18/12).
 const BUILT_MANIFEST: &str = env!("CARGO_MANIFEST_DIR");
@@ -31,6 +32,11 @@ impl Places {
             command: folder("VCX_RUST_BIN_DIR", ".local/bin").join("vcx"),
             workspace,
         }
+    }
+
+    /// The Swift package of `vcx-dictation`.
+    pub fn dictation(&self) -> PathBuf {
+        self.workspace.join("../dictation")
     }
 
     pub fn template(&self) -> PathBuf {

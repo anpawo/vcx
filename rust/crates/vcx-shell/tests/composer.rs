@@ -1538,7 +1538,79 @@ fn keeps_only_copy_on_a_draft_no_channel_sends(page: &Page) -> Result<(), String
     check(shown["ticks"] == json!([]) && shown["copy"] == "Copy" && shown["editable"] == true && shown["mention"] == "", format!("{shown}"))
 }
 
-const TESTS: [(&str, Test); 77] = [
+/// The page while he dictates: the words still corrected, underlined, and the button's state.
+const DICTATION: &str = "({ said: document.querySelector('#composer .marks .said')?.textContent ?? null, on: document.getElementById('dictate').classList.contains('on') })";
+
+fn heard(page: &Page, settled: &str, live: &str) -> Result<(), String> {
+    page.deliver(json!({"type": "dictation", "settled": settled, "live": live}))
+}
+
+fn writes_at_the_caret_what_he_dictates_and_corrects_it_as_he_speaks(page: &Page) -> Result<(), String> {
+    page.keys("Note: end")?;
+    page.value("Note: end")?;
+    page.eval("(document.getElementById('input').setSelectionRange(5, 5), null)")?;
+    // A window that is never shown is not key: ⌘ goes to the menu bar alone.
+    page.eval("(document.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', metaKey: true, bubbles: true, cancelable: true })), null)")?;
+    page.next("dictateStart")?;
+
+    heard(page, "", "Fais un coche")?;
+    page.value("Note: Fais un coche end")?;
+    heard(page, "Fais un push.", " Puis")?;
+    page.value("Note: Fais un push. Puis end")?;
+    let speaking = page.eval(DICTATION)?;
+    heard(page, " Puis relance.", "")?;
+    page.deliver(json!({"type": "dictation", "state": "done"}))?;
+
+    let ended = page.eval(DICTATION)?;
+    page.value("Note: Fais un push. Puis relance. end")?;
+    check(speaking == json!({"said": " Puis", "on": true}) && ended == json!({"said": null, "on": false}), format!("{speaking} then {ended}"))
+}
+
+fn keeps_what_he_types_over_the_words_being_dictated(page: &Page) -> Result<(), String> {
+    page.click("#dictate")?;
+    page.next("dictateStart")?;
+    heard(page, "", "ouvre Cloud")?;
+    page.value("ouvre Cloud")?;
+
+    page.press(Key::Delete, OPTION)?;
+    page.keys("Claude")?;
+    page.next("dictateCut")?;
+    heard(page, "", " et relance")?;
+
+    page.value("ouvre Claude et relance").map(drop)
+}
+
+fn return_while_he_dictates_sends_once_the_last_words_are_written(page: &Page) -> Result<(), String> {
+    page.click("#dictate")?;
+    page.next("dictateStart")?;
+    heard(page, "", "Fais un")?;
+    page.press(Key::Return, NONE)?;
+    page.next("dictateStop")?;
+    check(page.quiet("send"), "the prompt left before its last words")?;
+
+    heard(page, "Fais un push.", "")?;
+    page.deliver(json!({"type": "dictation", "state": "done"}))?;
+
+    let sent = page.next("send")?;
+    check(sent["text"] == "Fais un push.", format!("{sent}"))
+}
+
+fn escape_ends_the_dictation_and_leaves_the_turn_running(page: &Page) -> Result<(), String> {
+    page.click("#dictate")?;
+    page.next("dictateStart")?;
+    page.deliver(full(json!({"ready": true, "busy": true}), json!([])))?;
+
+    page.press(Key::Escape, NONE)?;
+
+    page.next("dictateStop")?;
+    check(page.quiet("stop"), "Escape stopped the turn too")
+}
+
+const TESTS: [(&str, Test); 81] = [
+    ("writes at the caret what he dictates and corrects it as he speaks", writes_at_the_caret_what_he_dictates_and_corrects_it_as_he_speaks),
+    ("keeps what he types over the words being dictated", keeps_what_he_types_over_the_words_being_dictated),
+    ("Return while he dictates sends once the last words are written", return_while_he_dictates_sends_once_the_last_words_are_written),
+    ("Escape ends the dictation and leaves the turn running", escape_ends_the_dictation_and_leaves_the_turn_running),
     ("previews a draft picture on a click", previews_a_draft_picture_on_a_click),
     ("sends on Return and keeps Shift-Return as a new line", sends_on_return_and_keeps_shift_return_as_a_new_line),
     ("Option-Return does nothing in the composer", option_return_does_nothing_in_the_composer),

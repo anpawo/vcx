@@ -14,7 +14,8 @@ pub const AIM: &str = r#"(() => {
   const input = document.getElementById('input');
   input.focus();
   input.addEventListener('compositionend', () => { document.body.dataset.composed = Number(document.body.dataset.composed || 0) + 1; });
-  const send = document.getElementById('send').getBoundingClientRect();
+  // Send takes the microphone's place once there is text.
+  const send = [...document.querySelectorAll('#send, #dictate')].find(button => button.offsetParent).getBoundingClientRect();
   return JSON.stringify({ focused: document.activeElement === input, send: [send.x + send.width / 2, send.y + send.height / 2] });
 })()"#;
 pub const TYPED: &str = "document.getElementById('input').value";

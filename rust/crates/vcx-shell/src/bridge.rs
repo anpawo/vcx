@@ -127,7 +127,7 @@ pub fn parse(body: &str) -> Option<FromPage> {
         "clearBackground" => Some(FromPage::ClearBackground),
         "copy" => Some(FromPage::Copy { text: text("text")? }),
         "copyImage" => Some(FromPage::CopyImage { path: vcx_model::assets::image_path(text("src")?.strip_prefix(IMAGE_ORIGIN)?)? }),
-        "draft" | "files" | "image" | "sendNow" | "unsend" | "dropped" | "run" | "runInput" | "runStop" | "draftState" | "draftResolve" | "draftSend" => Some(FromPage::Composer(message)),
+        "draft" | "files" | "image" | "sendNow" | "unsend" | "dropped" | "run" | "runInput" | "runStop" | "draftState" | "draftResolve" | "draftSend" | "dictateStart" | "dictateCut" | "dictateStop" => Some(FromPage::Composer(message)),
         "todos" | "todoAdd" => Some(FromPage::Todos(message)),
         "command" => Some(FromPage::Command { text: text("text")? }),
         "title" => Some(FromPage::Title { text: text("text")? }),

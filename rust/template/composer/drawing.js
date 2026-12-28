@@ -3,6 +3,7 @@
 import { $, make } from '../dom.js';
 import { form, icon, input, marks, pictures, strip } from './layout.js';
 import { placed, removeToken } from './text.js';
+import { carry } from './caret.js';
 import { arriving, sweep, SWEEP_MS } from './arriving.js';
 import { catalog } from './commands.js';
 import { updatePalette } from './palette.js';
@@ -85,7 +86,8 @@ function drawMarks() {
   marks.scrollTop = input.scrollTop;
   form.classList.toggle('sweeping', arrivals.length > 0);
   clearTimeout(sweeping);
-  if (arrivals.length) sweeping = setTimeout(drawMarks, SWEEP_MS - Math.min(...arrivals.map(word => word.age)));
+  if (arrivals.length) sweeping = setTimeout(drawMarks, Math.max(...arrivals.map(word => word.born)) + SWEEP_MS - performance.now());
+  carry(arrivals);
 }
 
 // The draft's pictures as cards, in their order in the text; a click previews one.

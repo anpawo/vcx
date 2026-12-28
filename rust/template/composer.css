@@ -26,6 +26,9 @@ footer { position: relative; border-top: 1px solid rgb(0 0 0 / .1); }
    With reduced motion it only fades. */
 #composer.sweeping #input { color: transparent; }
 #composer.sweeping .marks { color: #000; }
+/* The caret that travels with them (`caret.js`), in the place and size WebKit draws its own at this font. */
+#composer.carrying #input { caret-color: transparent; }
+#composer .marks .caret { position: absolute; top: -5px; left: -.5px; width: 2px; height: 21px; border-radius: 1px; background: #000; }
 #composer .marks .arriving { -webkit-mask: linear-gradient(90deg, #000 33%, #0000 67%) 0 0 / 300% 100% no-repeat; }
 @media (prefers-reduced-motion: reduce) { #input { transition-duration: 1ms; } #composer .marks .arriving { -webkit-mask: none; } }
 /* Half a 28 px line's gap to the 34 px buttons above and below: one line or many sit as far from the top as the bottom. */

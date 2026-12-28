@@ -1622,9 +1622,27 @@ fn sweeps_in_only_the_words_a_pass_adds_or_corrects(page: &Page) -> Result<(), S
     check(first["words"] == json!(["Fais", "un", "coche", "sur"]) && second["words"] == json!(["push", "la", "branche."]), format!("{first} then {second}"))
 }
 
-const TESTS: [(&str, Test); 82] = [
+fn the_caret_travels_with_the_words_swept_in(page: &Page) -> Result<(), String> {
+    /// Where the caret sets off and ends up, the text's end, and the text area's own caret meanwhile.
+    const TRIP: &str = "(() => { const caret = document.querySelector('#composer .marks .caret'), trip = caret.getAnimations()[0], at = () => caret.getBoundingClientRect().left; \
+        trip.pause(); trip.currentTime = 0; const from = at(); trip.finish(); \
+        return { from, to: at(), end: [...document.querySelectorAll('#composer .marks .arriving')].at(-1).getBoundingClientRect().right, own: getComputedStyle(document.getElementById('input')).caretColor }; })()";
+    page.eval("(document.getElementById('input').focus(), null)")?;
+    page.click("#dictate")?;
+    page.next("dictateStart")?;
+    heard(page, "", "Fais un push sur la branche")?;
+
+    let trip = page.eval(TRIP)?;
+    page.wait("the text area's own caret back", |page| page.eval("!document.querySelector('#composer .marks .caret') && getComputedStyle(document.getElementById('input')).caretColor").ok().is_some_and(|own| own == "rgb(0, 0, 0)"))?;
+
+    let place = |name: &str| trip[name].as_f64().unwrap_or(f64::NAN);
+    check(place("from") < place("end") - 50.0 && (place("to") - place("end")).abs() < 2.0 && trip["own"] == "rgba(0, 0, 0, 0)", format!("{trip}"))
+}
+
+const TESTS: [(&str, Test); 83] = [
     ("writes at the caret what he dictates and corrects it as he speaks", writes_at_the_caret_what_he_dictates_and_corrects_it_as_he_speaks),
     ("sweeps in only the words a pass adds or corrects", sweeps_in_only_the_words_a_pass_adds_or_corrects),
+    ("the caret travels with the words swept in", the_caret_travels_with_the_words_swept_in),
     ("keeps what he types over the words being dictated", keeps_what_he_types_over_the_words_being_dictated),
     ("Return while he dictates sends once the last words are written", return_while_he_dictates_sends_once_the_last_words_are_written),
     ("Escape ends the dictation and leaves the turn running", escape_ends_the_dictation_and_leaves_the_turn_running),

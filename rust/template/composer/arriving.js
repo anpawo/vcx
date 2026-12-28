@@ -58,16 +58,17 @@ export function forget() {
 export function arriving(text) {
   if (text !== written) return [];
   const now = performance.now();
-  return words.filter(word => word.born + SWEEP_MS > now).map(word => ({ at: origin + word.start, end: origin + word.end, age: now - word.born }));
+  return words.filter(word => word.born + SWEEP_MS > now).map(word => ({ at: origin + word.start, end: origin + word.end, born: word.born }));
 }
 
 // `text` from `from` to `to` as nodes, its arriving words each in a span that goes on with its sweep.
 export function sweep(text, from, to, arrivals) {
-  const nodes = [];
+  const nodes = [], now = performance.now();
   let at = from;
   for (const word of arrivals.filter(word => word.at >= from && word.end <= to)) {
     const node = make('span', 'arriving', text.slice(word.at, word.end));
-    node.animate(reduced.matches ? FADE : SWEEP, { duration: SWEEP_MS, easing: 'ease-out', delay: -word.age, fill: 'both' });
+    node.animate(reduced.matches ? FADE : SWEEP, { duration: SWEEP_MS, easing: 'ease-out', delay: word.born - now, fill: 'both' });
+    word.node = node;
     nodes.push(text.slice(at, word.at), node);
     at = word.end;
   }

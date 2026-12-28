@@ -77,10 +77,18 @@ pub(super) async fn keep(connection: Rc<ClaudeConnection>, generation: u64, stop
     }
 }
 
-/// The phone session the transcript last names, for a real claude.
-pub(super) fn written(connection: &ClaudeConnection) -> Option<String> {
-    let transcript = connection.options.command.is_none().then(|| history::read(connection.stream.borrow().session_id(), &connection.options.paths.config))??;
-    last_session(&transcript)
+/// Stands in for a claude an older VCX put to sleep: the phone session is the one its transcript last names.
+pub(super) async fn recall(connection: Rc<ClaudeConnection>) {
+    let generation = connection.generation.get();
+    let session = {
+        let _starting = connection.starting.lock().await;
+        connection.restore_transcript().await;
+        let transcript = history::read(connection.stream.borrow().session_id(), &connection.options.paths.config);
+        transcript.and_then(|transcript| last_session(&transcript))
+    };
+    if connection.current(generation) && !connection.running() {
+        connection.stand_in(session, None);
+    }
 }
 
 fn last_session(transcript: &str) -> Option<String> {

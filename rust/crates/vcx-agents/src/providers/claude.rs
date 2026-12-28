@@ -199,9 +199,11 @@ impl ClaudeConnection {
         } else if connection.resumed.get() {
             connection.emit("vcx/asleep", json!({}));
             connection.phone_left.set(state["phoneLeft"] == true);
-            // A sleep that kept no phone session (an older VCX): claude's transcript names it.
-            let known = text("standin").or_else(|| standin::written(&connection)).filter(|_| !connection.phone_left.get() && !connection.on_token());
-            connection.stand_in(known, None);
+            match text("standin") {
+                Some(session) => connection.stand_in(Some(session), None),
+                None if connection.phone_left.get() || connection.on_token() || connection.options.command.is_some() => {}
+                None => drop(tokio::task::spawn_local(standin::recall(Rc::clone(&connection)))),
+            }
         }
         Ok((connection, incoming))
     }
@@ -328,14 +330,21 @@ impl ClaudeConnection {
         if self.running() {
             return Ok(());
         }
-        if resume && self.options.profile.is_none() && self.options.command.is_none() {
-            let (cwd, id) = { let stream = self.stream.borrow(); (stream.initial_directory.clone(), stream.session_id().to_owned()) };
-            transcripts::restore(&transcripts::archive(), &id, &self.options.paths.config, &cwd).await;
+        if resume {
+            self.restore_transcript().await;
         }
         if self.closed.get() {
             return Err(failure("Claude is disconnected."));
         }
         self.launch(resume)
+    }
+
+    /// Under the `starting` lock.
+    async fn restore_transcript(&self) {
+        if self.options.profile.is_none() && self.options.command.is_none() {
+            let (cwd, id) = { let stream = self.stream.borrow(); (stream.initial_directory.clone(), stream.session_id().to_owned()) };
+            transcripts::restore(&transcripts::archive(), &id, &self.options.paths.config, &cwd).await;
+        }
     }
 
     fn launch(self: &Rc<Self>, resume: bool) -> Result<(), AgentError> {

@@ -573,13 +573,13 @@ fn adds_up_the_holds_beside_the_actions_and_merges_a_notice_said_again(page: &Pa
         notice("N3", "PreToolUse:Write says: VCX held this for 56 s: 95% of the RAM is in use"), notice("N4", "Slow network."), notice("N5", "Other."), assistant("R3", "Found it.", true)]}))?;
 
     let line = page.eval("[...document.querySelectorAll('.trigger')].map(trigger => trigger.textContent)")?;
-    let notices = page.eval("[...document.querySelectorAll('.row[data-kind=notice]')].map(row => [row.textContent, row.dataset.times || ''])")?;
+    let notices = page.eval("[...document.querySelectorAll('.row[data-kind=notice]')].map(row => [row.textContent, getComputedStyle(row.querySelector('.notice-text'), '::after').content])")?;
     page.click(".trigger.holds")?;
     page.eval(FINISH_MOTION)?;
     let listed = page.eval("[...document.querySelectorAll('#turn-details .holds p')].map(line => line.textContent)")?;
 
     check(line == json!(["1 action", "1m 18s held"]), format!("the line reads {line}"))?;
-    check(notices == json!([["Slow network.", "×2"], ["Other.", ""]]), format!("the notices read {notices}"))?;
+    check(notices == json!([["Slow network.", "\"×2\""], ["Other.", "none"]]), format!("the notices read {notices}"))?;
     check(listed == json!(["Bash · 22s · CPU busy (98%)", "Write · 56s · RAM full (95%)"]), format!("the popup lists {listed}"))
 }
 

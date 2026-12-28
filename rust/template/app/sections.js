@@ -39,9 +39,9 @@ const sameNotice = (one, other) => one.items.length === other.items.length &&
 
 // The same notice several times in a row is one line with its count.
 function noticeNode(row, times) {
-  const node = nodeOf(row);
-  if (times) node.dataset.times = `×${times}`;
-  else delete node.dataset.times;
+  const node = nodeOf(row), line = node.querySelector('.notice-text');
+  if (times) line.dataset.times = `×${times}`;
+  else delete line.dataset.times;
   return node;
 }
 

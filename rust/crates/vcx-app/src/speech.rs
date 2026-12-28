@@ -276,4 +276,23 @@ mod tests {
         assert_eq!((sound.as_slice(), spoken), (&b"PCM bytes"[..], Ok(())));
         assert_eq!((nothing, away), (Vec::new(), Err("the PC's voice answered 503.".to_owned())));
     }
+
+    #[test]
+    #[ignore = "asks his PC for a sentence, played at volume 0"]
+    fn hears_a_sentence_from_the_pc() {
+        let mut player = Player::open(0.0).unwrap();
+        let (asked, mut first, mut bytes) = (Instant::now(), None, 0);
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+
+        let end = runtime.block_on(fetch(VOICE, PROXY, "Je lance le training sur le MSI ?", |sound| {
+            first.get_or_insert_with(|| asked.elapsed());
+            bytes += sound.len();
+            player.play(sound)
+        }));
+        player.finish(|| true);
+
+        println!("first sound after {first:?}, {bytes} bytes, heard whole after {:?}", asked.elapsed());
+        assert_eq!(end, Ok(()));
+        assert!(bytes > 24_000, "{bytes}");
+    }
 }

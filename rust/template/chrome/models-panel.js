@@ -45,18 +45,28 @@ export function modelsPanel() {
     const remembered = localStorage.getItem(FOLDED_KEY);
     if (remembered) panel.style.setProperty('--folded', remembered);
   } catch {}
-  opensUnderPointer(panel);
+  opensOnCommandHover(panel);
   setTimeout(ask);
   setInterval(() => !document.hidden && ask(), REFRESH_MS);
   document.addEventListener('visibilitychange', () => !document.hidden && ask());
   return panel;
 }
 
-// Opened by the pointer really moving over it, not by `:hover`: WebKit keeps a hover from the last time the window was
-// used, or sets one where the pointer stands when the window comes back, and the panel opened with no move of his.
-function opensUnderPointer(panel) {
-  const close = () => delete panel.dataset.open;
-  panel.addEventListener('pointermove', event => { if (event.movementX || event.movementY) panel.dataset.open = ''; });
+// Opened by ⌘ with the pointer on it, whichever comes first, until the pointer leaves. The pointer counts once it really
+// moved there, not by `:hover`: WebKit keeps a hover from the last time the window was used, or sets one where the
+// pointer stands when the window comes back.
+function opensOnCommandHover(panel) {
+  let over = false;
+  const open = () => { panel.dataset.open = ''; };
+  const close = () => {
+    over = false;
+    delete panel.dataset.open;
+  };
+  panel.addEventListener('pointermove', event => {
+    if (event.movementX || event.movementY) over = true;
+    if (over && event.metaKey) open();
+  });
+  document.addEventListener('keydown', event => { if (over && event.key === 'Meta') open(); }, true);
   panel.addEventListener('pointerleave', close);
   window.addEventListener('blur', close);
   document.addEventListener('visibilitychange', () => instantly(panel, close));
@@ -157,7 +167,7 @@ export function drawModels() {
   fold();
 }
 
-// At rest the panel shows its first rows (the one in use first); under the pointer it opens to its full 2/5.
+// At rest the panel shows its first rows (the one in use first); ⌘ with the pointer on it opens it to its full 2/5.
 function fold() {
   const panel = $('models'), list = $('models-list'), rows = list.children;
   const last = rows[Math.min(rows.length, FOLDED_ROWS) - 1];

@@ -2360,9 +2360,15 @@ fn lists_every_connected_model_under_the_sessions_with_its_usage(page: &Page) ->
     // A page never shown draws no frames, so the fold's transition is cut to read where it ends.
     let folded = "(() => { document.getElementById('models').style.transition = 'none'; const sessions = document.getElementById('session').getBoundingClientRect(), models = document.getElementById('models').getBoundingClientRect(), rows = document.querySelectorAll('#models-list li'), list = document.getElementById('models-list').getBoundingClientRect(); return rows[2].getBoundingClientRect().bottom <= list.bottom && rows[3].getBoundingClientRect().top >= list.bottom && models.height < innerHeight * 0.4 && models.top > sessions.bottom && sessions.left === models.left; })()";
     page.wait("Sessions over Models, Models folded to its first three rows", |page| page.eval(folded).is_ok_and(|held| held == json!(true)))?;
-    let moved = |x: i32| page.eval(&format!("(() => {{ const panel = document.getElementById('models'); panel.dispatchEvent(new PointerEvent('pointermove', {{ bubbles: true, movementX: {x} }})); return panel.hasAttribute('data-open'); }})()"));
-    same(&moved(0)?, json!(false), "a hover the pointer never moved into leaves it folded")?;
-    same(&moved(3)?, json!(true), "the pointer moving over it opens it")?;
+    let moved = |x: i32, command: bool| page.eval(&format!("(() => {{ const panel = document.getElementById('models'); panel.dispatchEvent(new PointerEvent('pointermove', {{ bubbles: true, movementX: {x}, metaKey: {command} }})); return panel.hasAttribute('data-open'); }})()"));
+    let after = |script: &str| page.eval(&format!("{script}, document.getElementById('models').hasAttribute('data-open')"));
+    let (command, leave) = ("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Meta', metaKey: true, bubbles: true }))", "document.getElementById('models').dispatchEvent(new PointerEvent('pointerleave'))");
+    same(&after(command)?, json!(false), "⌘ with the pointer elsewhere leaves it folded")?;
+    same(&moved(0, true)?, json!(false), "a hover the pointer never moved into leaves it folded")?;
+    same(&moved(3, false)?, json!(false), "the pointer alone leaves it folded")?;
+    same(&after(command)?, json!(true), "⌘ pressed with the pointer on it opens it")?;
+    same(&after(leave)?, json!(false), "the pointer gone, it folds")?;
+    same(&moved(3, true)?, json!(true), "the pointer moving onto it with ⌘ held opens it")?;
     same(&page.eval("window.dispatchEvent(new Event('blur')), document.getElementById('models').hasAttribute('data-open')")?, json!(false), "the window left, it folds again")?;
     picture(page, "models.png")
 }

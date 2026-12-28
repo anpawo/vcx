@@ -40,7 +40,7 @@ export function machinePanel() {
     node.toggleAttribute('data-open', on);
     if (on) ask();
   };
-  // By a real move of the pointer, as Models opens (models-panel.js).
+  // By a real move of the pointer, not `:hover` (why: models-panel.js).
   node.addEventListener('pointermove', event => (event.movementX || event.movementY) && open(true));
   node.addEventListener('pointerleave', () => open(false));
   node.addEventListener('focus', () => node.matches(':focus-visible') && open(true));

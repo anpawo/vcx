@@ -368,6 +368,26 @@ fn counts_the_agents_background_tasks() {
 }
 
 #[test]
+fn says_why_a_tool_call_is_held_until_its_hook_ends() {
+    let state = scratch();
+    let mut session = opened();
+    session.state_directory = state.to_string_lossy().into_owned();
+    let hook = |step: &str, id: &str| event(json!({"method": format!("vcx/callHook{step}"), "params": {"id": id}}));
+
+    session.event(&hook("Started", "before"));
+    let free = session.metadata()["held"].clone();
+    std::fs::write(state.join("hold.json"), r#"{"sessions":["t"],"reason":"every core is busy (98% of the CPU)"}"#).unwrap();
+    session.event(&hook("Started", "guard"));
+    session.event(&hook("Started", "hold"));
+    session.event(&hook("Ended", "guard"));
+    let held = session.metadata()["held"].clone();
+    session.event(&hook("Ended", "hold"));
+
+    let _ = std::fs::remove_dir_all(&state);
+    assert_eq!((free, held, &session.metadata()["held"]), (Value::Null, json!("every core is busy (98% of the CPU)"), &Value::Null));
+}
+
+#[test]
 fn counts_codex_subagents_once_and_drops_them_on_exit() {
     let mut session = opened();
     let activity = |kind, id| event(json!({"method": "item/completed", "params": {"threadId": "T", "item": {

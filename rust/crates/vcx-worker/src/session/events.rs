@@ -9,7 +9,7 @@ use vcx_config::provider::Subagents;
 
 const ASKED_REQUESTS: [&str; 3] = ["item/tool/requestUserInput", "item/commandExecution/requestApproval", "item/fileChange/requestApproval"];
 const WEBSOCKET_FALLBACK: &str = "Falling back from WebSockets to HTTPS transport";
-const STATUS_EVENTS: [&str; 8] = ["vcx/asleep", "vcx/launch", "vcx/model", "vcx/context", "vcx/tokens", "vcx/catalog", "vcx/backgroundTasks", "vcx/userQueue"];
+const STATUS_EVENTS: [&str; 10] = ["vcx/asleep", "vcx/launch", "vcx/model", "vcx/context", "vcx/tokens", "vcx/catalog", "vcx/backgroundTasks", "vcx/userQueue", "vcx/callHookStarted", "vcx/callHookEnded"];
 
 impl Session {
     /// Applies an agent request: a question or an approval waits for the frontend, anything else is declined.
@@ -222,6 +222,9 @@ impl Session {
         self.interrupt = Interrupt::Waiting;
         // Codex sends no item/completed for a command its stopped turn cut short; Claude reports it failed.
         let running = std::mem::take(&mut self.active_actions);
+        if *status != TurnStatus::Completed {
+            self.held.clear();
+        }
         for id in running.into_iter().filter(|_| *status != TurnStatus::Completed) {
             if let Some(data) = self.items.get_mut(&id).filter(|data| data.get("status").and_then(Value::as_str) == Some("inProgress")) {
                 data.insert("status".into(), json!("failed"));

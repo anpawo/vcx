@@ -52,6 +52,7 @@ impl Session {
         self.asleep = false;
         self.busy = false;
         self.background_tasks = 0;
+        self.held.clear();
         self.background_list.clear();
         self.item_subagents.clear();
         self.turn_id = None;
@@ -85,6 +86,7 @@ impl Session {
         self.stop_requested = false;
         self.interrupt = Interrupt::Waiting;
         self.background_tasks = 0;
+        self.held.clear();
         self.background_list.clear();
         self.item_subagents.clear();
         self.planning = false;

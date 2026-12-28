@@ -283,6 +283,7 @@ details > summary::-webkit-details-marker { display: none; }
 #turn-details .part-body > details > summary { display: none; }
 #turn-details .part-body > details > .row { display: flex; flex-direction: column; gap: 6px; }
 #turn-details .part-body > details > .row + .row { margin-top: 6px; }
+#turn-details .holds p { margin: 0; }
 #turn-details .row.thought .prose { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { #turn-details .band .mark::before { transition: none; } }
 
@@ -311,6 +312,7 @@ details > summary::-webkit-details-marker { display: none; }
 .notice-line { color: rgb(0 0 0 / 0.6); font-size: 12px; }
 .notice-text { margin: 0; user-select: text; }
 .notice-text::before { content: "ⓘ"; margin-right: 6px; }
+.row[data-times] .notice-text::after { content: attr(data-times); margin-left: 6px; font-weight: 600; }
 .notice-link { display: block; margin-left: 20px; color: #5b4bd6; }
 /* A question he answered, kept in the chat: the question panel's head and text in a card, each choice ticked in the accent. */
 .asked { display: flex; flex-direction: column; gap: 8px; width: fit-content; max-width: 85%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; user-select: text; }

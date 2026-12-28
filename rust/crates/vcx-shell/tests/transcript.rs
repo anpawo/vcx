@@ -565,6 +565,24 @@ fn counts_the_hooks_of_a_question_under_its_bubble_and_opens_what_each_said(page
     check(open == json!({"titles": ["With your message · Reply format", "Before Bash · use grep -r"], "said": "Reply format\nshort"}), format!("opened, it shows {open}"))
 }
 
+fn adds_up_the_holds_beside_the_actions_and_merges_a_notice_said_again(page: &Page) -> Result<(), String> {
+    let notice = |id: &str, text: &str| json!({"id": id, "kind": "notice", "items": [{"id": format!("i{id}"), "type": "notice", "text": text}]});
+    let items = json!([{"id": "t1", "type": "commandExecution", "command": "ls", "exitCode": 0, "status": "completed"}]);
+    page.show(json!({"rows": [user("R1", "look"), {"id": "R2", "kind": "activity", "items": items},
+        notice("N1", "PreToolUse:Bash says: VCX held this for 22 s: every core is busy (98% of the CPU)"), notice("N2", "Slow network."),
+        notice("N3", "PreToolUse:Write says: VCX held this for 56 s: 95% of the RAM is in use"), notice("N4", "Slow network."), notice("N5", "Other."), assistant("R3", "Found it.", true)]}))?;
+
+    let line = page.eval("[...document.querySelectorAll('.trigger')].map(trigger => trigger.textContent)")?;
+    let notices = page.eval("[...document.querySelectorAll('.row[data-kind=notice]')].map(row => [row.textContent, row.dataset.times || ''])")?;
+    page.click(".trigger.holds")?;
+    page.eval(FINISH_MOTION)?;
+    let listed = page.eval("[...document.querySelectorAll('#turn-details .holds p')].map(line => line.textContent)")?;
+
+    check(line == json!(["1 action", "1m 18s held"]), format!("the line reads {line}"))?;
+    check(notices == json!([["Slow network.", "×2"], ["Other.", ""]]), format!("the notices read {notices}"))?;
+    check(listed == json!(["Bash · 22s · CPU busy (98%)", "Write · 56s · RAM full (95%)"]), format!("the popup lists {listed}"))
+}
+
 fn keeps_the_actions_on_the_left_of_the_hooks_and_above_them_in_the_popup(page: &Page) -> Result<(), String> {
     let mut asked = user("R1", "look");
     asked["items"][0]["hooks"] = json!([{"event": "UserPromptSubmit", "tool": null, "text": "Reply format"}]);
@@ -1306,10 +1324,11 @@ fn finds_a_match_in_a_section_far_from_the_view_and_lands_on_it(page: &Page) -> 
 
 type Test = fn(&Page) -> Result<(), String>;
 
-const TESTS: [(&str, Test); 52] = [
+const TESTS: [(&str, Test); 53] = [
     ("leaves_the_answer_in_place_when_the_question_s_hook_arrives_mid_turn", leaves_the_answer_in_place_when_the_question_s_hook_arrives_mid_turn),
     ("streams_the_first_chunk_in_the_chat_before_any_tool_starts", streams_the_first_chunk_in_the_chat_before_any_tool_starts),
     ("keeps_the_actions_on_the_left_of_the_hooks_and_above_them_in_the_popup", keeps_the_actions_on_the_left_of_the_hooks_and_above_them_in_the_popup),
+    ("adds_up_the_holds_beside_the_actions_and_merges_a_notice_said_again", adds_up_the_holds_beside_the_actions_and_merges_a_notice_said_again),
     ("counts_the_hooks_of_a_question_under_its_bubble_and_opens_what_each_said", counts_the_hooks_of_a_question_under_its_bubble_and_opens_what_each_said),
     ("draws_only_the_sections_near_the_view_and_far_ones_once_scrolled_to", draws_only_the_sections_near_the_view_and_far_ones_once_scrolled_to),
     ("finds_a_match_in_a_section_far_from_the_view_and_lands_on_it", finds_a_match_in_a_section_far_from_the_view_and_lands_on_it),

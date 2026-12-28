@@ -5,7 +5,7 @@ import { list, post, transcript } from './app/page.js';
 import { questionText } from './app/prompts.js';
 import { answerText, showSessionLinks } from './app/answers.js';
 import { parts, spokenRows } from './app/sections.js';
-import { arrange, sectionList, settle, slideNow } from './app/window.js';
+import { currentHolds, arrange, sectionList, settle, slideNow } from './app/window.js';
 import { liftPinned, toggleQuestion } from './app/pinned.js';
 import { closePreview, hideImageHover, hoveredImage, preview } from './app/pictures.js';
 import { drift, glideToEnd, reachedEnd, toEnd, toRise } from './app/scroll.js';
@@ -199,7 +199,7 @@ document.addEventListener('click', event => {
   }
 });
 
-window.vcx = { receive, restyle, post, findable, reveal, toRise, turnRows };
+window.vcx = { receive, restyle, post, findable, reveal, toRise, turnRows, currentHolds };
 // What a live update carries to the new build's page with the scroll (`vcx-app/src/scroll.rs`): the popups open,
 // opened again once, when the rows they need are drawn.
 let popupsCarried = false;

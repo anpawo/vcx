@@ -1,11 +1,12 @@
-// The line between a question and its answer: a dot and a count for each of the turn's thoughts, actions and hooks,
+// The line between a question and its answer: a dot and a count for each of the turn's thoughts, actions, holds and hooks,
 // side by side (17/12: "put thoughts and actions on the same row"). A click on one, or the pointer on it with ⌘ held,
-// opens the popup that holds all three, in blocks, at the one asked.
+// opens the popup that holds them all, in blocks, at the one asked.
 
 import { make } from '../dom.js';
 import { reducedMotion } from './page.js';
 import { openBody } from './actions.js';
 import { counted, resting, turnSeconds, workBlock } from './work.js';
+import { holdsFold } from './holds.js';
 import { place } from './sections.js';
 import { detailsOpen, openDetails, refreshDetails } from './turn-details.js';
 import { GLIDE_EASING, sectionNodes, shared, workRows, WORK_GLIDE_MS } from './state.js';
@@ -117,21 +118,25 @@ export function countsLine(section, part, working, kept, thoughts, collapsed) {
   if (thinking) kept.add(`thoughts:${section.id}`);
   const actions = part.trail.length && !working ? workBlock(`work:${section.id}`, part.trail, 'trail', turnSeconds(section.rows)) : null;
   if (actions) kept.add(`work:${section.id}`);
+  const holds = working ? null : holdsFold(section, part.holds);
+  if (holds) kept.add(`holds:${section.id}`);
   const hooks = hooksFold(section);
   if (hooks) kept.add(`hooks:${section.id}`);
   // While the turn runs the line holds its place even empty, so a hook or a thought arriving never pushes the answer down.
-  if (!thinking && !actions && !hooks && !working) return null;
+  if (!thinking && !actions && !holds && !hooks && !working) return null;
   const line = keep(kept, `counts:${section.id}`, () => make('div', 'counts'));
   line.classList.toggle('working', working);
   const row = keep(kept, `triggers:${section.id}`, () => make('div', 'triggers'));
   const groups = [
     { kind: 'thoughts', words: thinking?.words, nodes: thinking?.nodes },
     { kind: 'actions', words: actions?.querySelector('.count').textContent, nodes: [actions] },
+    { kind: 'holds', words: holds?.words, nodes: [holds?.block] },
     { kind: 'hooks', words: hooks?.words, nodes: [hooks?.block] },
   ].filter(group => group.words);
   // Shut, each fold goes back: the thoughts to the chat, the actions and hooks out of the page.
   const restore = () => {
     if (thinking) place(thinking.block, thinking.nodes);
+    holds?.block.remove();
     for (const fold of [actions, hooks?.block]) if (fold) fold.open = false;
   };
   const inPopup = refreshDetails(section.id, groups, restore);

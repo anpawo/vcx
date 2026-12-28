@@ -36,6 +36,8 @@ impl Session {
             "vcx/asleep" => self.asleep = true,
             "vcx/launch" => self.asleep = false,
             "vcx/userQueue" => self.user_queue(params),
+            "vcx/callHookStarted" => self.call_hook_started(params),
+            "vcx/callHookEnded" => self.call_hook_ended(params),
             _ => {}
         }
     }

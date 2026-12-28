@@ -16,7 +16,7 @@ export function counted(count, one, many) {
   return count ? `${count} ${count === 1 ? one : many}` : '';
 }
 
-function spokenSeconds(seconds) {
+export function spokenSeconds(seconds) {
   const whole = Math.round(seconds);
   if (whole < SECONDS_PER_MINUTE) return `${whole}s`;
   return `${Math.floor(whole / SECONDS_PER_MINUTE)}m ${String(whole % SECONDS_PER_MINUTE).padStart(2, '0')}s`;

@@ -44,6 +44,7 @@ body #find { right: calc(var(--side-width) + 24px); }
 #status-doing, #status-elapsed, #status-actions { color: var(--muted); white-space: nowrap; }
 #status-pill, #status-elapsed, #status-actions { flex: none; }
 #status-doing { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#status-doing.held { color: #a94f14; }
 #status-elapsed { font-variant-numeric: tabular-nums; }
 #status-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
 

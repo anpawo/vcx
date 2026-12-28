@@ -2,6 +2,8 @@
 
 import { $, make } from '../dom.js';
 import { barPercent, progress, setPill } from './parts.js';
+import { spokenSeconds } from '../app/work.js';
+import { heldSeconds, shortReason } from '../app/holds.js';
 import { shared, shown, state } from './state.js';
 
 const ELAPSED_TICK_MS = 1000;
@@ -13,6 +15,7 @@ const TONE_FILLS = { busy: '#b4a5e7', pending: '#e28e4f', off: '#afb2b7', ready:
 // A linked session in one of these states still works (vcx-app `tasks::shown_state`, which colours the window's card).
 const LINKED_WORKING = ['working', 'pending', 'fresh'];
 let busySince = null;
+let heldSince = null;
 let ticking = null;
 
 function activity(meta) {
@@ -44,6 +47,13 @@ function elapsed() {
   const seconds = Math.max(0, Math.floor((shared.clock() - busySince) / THOUSAND));
   const minutes = Math.floor((seconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE), rest = String(seconds % SECONDS_PER_MINUTE).padStart(2, '0');
   return seconds >= SECONDS_PER_HOUR ? `${Math.floor(seconds / SECONDS_PER_HOUR)}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
+}
+
+// The hold going on, with the ones before it under the same question.
+function holding() {
+  const before = window.vcx.currentHolds(), times = before.length + 1;
+  const seconds = heldSeconds(before) + Math.max(0, Math.floor((shared.clock() - (heldSince ?? shared.clock())) / THOUSAND));
+  return `· ${shortReason(state.meta.held)} · held ${times === 1 ? 'once' : `${times} times`}, ${spokenSeconds(seconds)} in total`;
 }
 
 // The bar, and its percent and time left, which end the status line right over the bar's right end.
@@ -94,7 +104,8 @@ export function drawStatus() {
   }
   shown.status = word;
   const running = meta.busy ? doing() : '';
-  $('status-doing').textContent = running ? `· ${running}` : '';
+  $('status-doing').classList.toggle('held', Boolean(meta.held));
+  $('status-doing').textContent = meta.held ? holding() : running ? `· ${running}` : '';
   $('status-elapsed').textContent = meta.busy ? `· ${elapsed()}` : '';
   drawProgress();
   const actions = meta.busy ? actionCount() : 0;
@@ -106,12 +117,16 @@ export function drawStatus() {
   $('status-note').hidden = !note;
 }
 
-// The clock runs only while a turn does; hidden windows keep their timers, they only lose frames.
+// The clock runs only while a turn or a hold does; hidden windows keep their timers, they only lose frames.
 export function tick() {
   if (state.meta.busy && busySince === null) busySince = shared.clock();
   if (!state.meta.busy) busySince = null;
-  if (state.meta.busy && !ticking) ticking = setInterval(drawStatus, ELAPSED_TICK_MS);
-  if (!state.meta.busy && ticking) {
+  if (!state.meta.held) heldSince = null;
+  else heldSince ??= shared.clock();
+  // A background agent's call can be held between two turns.
+  const running = state.meta.busy || state.meta.held;
+  if (running && !ticking) ticking = setInterval(drawStatus, ELAPSED_TICK_MS);
+  if (!running && ticking) {
     clearInterval(ticking);
     ticking = null;
   }

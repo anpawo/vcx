@@ -388,9 +388,11 @@ impl ClaudeStream {
         // A hook's systemMessage is meant for Marius; stream-json carries it only inside that hook's stdout.
         if subtype == "hook_started" {
             self.call_hooks.started(message);
+            self.call_hook("vcx/callHookStarted", message, out);
         }
         if subtype == "hook_response" {
             let fed = self.call_hooks.answered(message);
+            self.call_hook("vcx/callHookEnded", message, out);
             self.hook_fed(fed, out);
         }
         if subtype == "hook_response" && text(message, "hook_event").is_some_and(|event| ANNOUNCED_HOOKS.contains(&event)) {
@@ -411,6 +413,14 @@ impl ClaudeStream {
             self.turn = new_id();
             self.stopped = false;
             out.push(self.event("turn/started", object(json!({"turn": {"id": self.turn}}))));
+        }
+    }
+
+    /// A hook that runs before a tool call starts or ends: VCX's own hold waits in one.
+    fn call_hook(&self, method: &str, message: &Object, out: &mut Vec<Effect>) {
+        let before_call = text(message, "hook_name").is_some_and(|name| name.starts_with("PreToolUse:"));
+        if let Some(id) = text(message, "hook_id").filter(|_| before_call) {
+            out.push(self.event(method, object(json!({"id": id}))));
         }
     }
 

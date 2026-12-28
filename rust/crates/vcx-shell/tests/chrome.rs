@@ -560,6 +560,18 @@ fn shows_a_pending_action_while_background_tasks_run(page: &Page) -> Result<(), 
     same(&json!([&dump["status"], &dump["tone"]]), json!(["Pending action", "pending"]), "the status line")
 }
 
+fn counts_the_holds_in_the_status_line_only_while_one_goes_on(page: &Page) -> Result<(), String> {
+    let released = json!({"id": "N1", "kind": "notice", "items": [{"id": "i1", "type": "notice", "text": "PreToolUse:Bash says: VCX held this for 22 s: every core is busy (95% of the CPU)"}]});
+    let snapshot = |held: Value| json!({"model": "claude-opus-5-6", "providerLabel": "Claude", "ready": true, "busy": false, "backgroundTasks": 1, "held": held, "rows": [released]});
+
+    page.show(&snapshot(json!("every core is busy (98% of the CPU)")))?;
+    let held = page.dump()?["doing"].clone();
+    page.show(&snapshot(Value::Null))?;
+
+    check(held.as_str().is_some_and(|said| said.starts_with("· CPU busy (98%) · held 2 times, 2") && said.ends_with("s in total")), format!("while held the line says {held}"))?;
+    same(&page.dump()?["doing"], json!(""), "once released")
+}
+
 fn approval(id: &str, rpc: &str, params: Value) -> Value {
     json!({"model": "claude-fable-5-2", "providerLabel": "Claude", "ready": true, "busy": true, "rows": [],
         "permissions": [{"id": id, "rpcID": rpc, "method": APPROVAL, "params": params}]})
@@ -2180,7 +2192,7 @@ fn an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waitin
     ]), "the waiting answer keeps its ending alone and the Done said with a task open gives way to the task's question")
 }
 
-const TESTS: [(&str, Test); 119] = [
+const TESTS: [(&str, Test); 120] = [
     ("a removed task leaves the panel and a later update brings it back", a_removed_task_leaves_the_panel_and_a_later_update_brings_it_back),
     ("an open task's question follows an answer that asks nothing and never a waiting band", an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waiting_band),
     ("shows research steps and updates them in the right sidebar", shows_research_steps_and_updates_them_in_the_right_sidebar),
@@ -2217,6 +2229,7 @@ const TESTS: [(&str, Test); 119] = [
     ("keeps thinking and the elapsed time whole before a long command", keeps_thinking_and_the_elapsed_time_whole_before_a_long_command),
     ("says not connected and why", says_not_connected_and_why),
     ("shows a pending action while background tasks run", shows_a_pending_action_while_background_tasks_run),
+    ("counts the holds in the status line only while one goes on", counts_the_holds_in_the_status_line_only_while_one_goes_on),
     ("asks for permission and answers allow through a real click", asks_for_permission_and_answers_allow_through_a_real_click),
     ("declines and cancels through the answer action", declines_and_cancels_through_the_answer_action),
     ("cannot allow an empty file change", cannot_allow_an_empty_file_change),

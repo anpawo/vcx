@@ -69,6 +69,7 @@ function release(id, height) {
   sectionNodes.delete(`counts:${id}`);
   sectionNodes.delete(`name:${id}`);
   sectionNodes.delete(`hooks:${id}`);
+  sectionNodes.delete(`holds:${id}`);
   sectionNodes.delete(`work:${id}`);
   sectionNodes.delete(`sent:${id}`);
   live.delete(id);
@@ -137,6 +138,9 @@ function collect() {
     drawnFrom.delete(id);
   }
 }
+
+// The holds already released in the section being answered, for the status line.
+export const currentHolds = () => (sectionList.length ? parts(sectionList.at(-1).rows).holds : []);
 
 // The window follows the reader's scroll: find.js searches again what came into view.
 export function slideNow(pinned = false) {

@@ -5,6 +5,7 @@ import { reducedMotion } from './page.js';
 import { nodeOf } from './rows.js';
 import { countsLine } from './counts.js';
 import { workBlock } from './work.js';
+import { holdOf } from './holds.js';
 import { sectionList } from './window.js';
 import { data, rows, sectionNodes, shared, WORK_GLIDE_MS } from './state.js';
 
@@ -33,10 +34,21 @@ export function sections() {
   return found;
 }
 
+const sameNotice = (one, other) => one.items.length === other.items.length &&
+  one.items.every((item, at) => item.text === other.items[at].text && item.link?.path === other.items[at].link?.path);
+
+// The same notice several times in a row is one line with its count.
+function noticeNode(row, times) {
+  const node = nodeOf(row);
+  if (times) node.dataset.times = `×${times}`;
+  else delete node.dataset.times;
+  return node;
+}
+
 // The last assistant message answers, earlier ones are notes, tool activity folds into one block.
 export function parts(sectionRows) {
   const part = {
-    trail: [], debates: [], notes: [], last: null, sent: [], notices: [], answered: [], replied: new Set()
+    trail: [], debates: [], notes: [], last: null, sent: [], notices: [], repeats: new Map(), holds: [], answered: [], replied: new Set()
   };
   for (const row of sectionRows) {
     switch (row.kind) {
@@ -47,7 +59,13 @@ export function parts(sectionRows) {
         continue;
       case 'linked': continue;
       case 'peer': part.sent.push(row); continue;
-      case 'notice': part.notices.push(row); continue;
+      case 'notice': {
+        const hold = holdOf(row), before = part.notices.at(-1);
+        if (hold) part.holds.push(hold);
+        else if (before && sameNotice(before, row)) part.repeats.set(before, (part.repeats.get(before) || 1) + 1);
+        else part.notices.push(row);
+        continue;
+      }
       case 'answered':
         part.answered.push(row);
         if (part.last) part.replied.add(part.last);
@@ -183,6 +201,6 @@ export function sectionChildren(section, working, kept) {
     kept.add(`sent:${section.id}`);
     children.push(workBlock(`sent:${section.id}`, part.sent, 'sent'));
   }
-  children.push(...part.notices.map(nodeOf));
+  children.push(...part.notices.map(row => noticeNode(row, part.repeats.get(row))));
   return children;
 }

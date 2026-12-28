@@ -14,6 +14,7 @@ mod delivery;
 mod done_check;
 mod events;
 mod folder;
+mod held;
 mod items;
 mod lifecycle;
 mod limits;
@@ -239,6 +240,7 @@ pub struct Session {
     turn_prompt: Option<String>,
     /// What hooks gave the agent before a prompt was there to show it under (a session starting).
     pending_hooks: Vec<Fed>,
+    held: held::Held,
     /// The prompt Shift+Return stopped the turn for, answered once the turn ends.
     sending_now: Option<String>,
     dirty_items: BTreeSet<String>,

@@ -2,17 +2,24 @@
 
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
-/// Whether Claude keeps a transcript of this conversation, so the process can `--resume` it. A closed session's
-/// transcript of the default profile is deleted once his chats archive (my-setup's `macos/dream/chats.py`) holds it
-/// exact, so it is written back first, into the folder Claude reads for `cwd`: the archive's own path is where the
-/// session first ran, which a moved project no longer is (29/11: ~/self/trading became ~/self/money/trading).
-pub(super) fn saved(id: &str, config: &Path, cwd: &str, restore: bool) -> bool {
-    if restore {
-        let archive = Path::new(&std::env::var("HOME").unwrap_or_default()).join("self/my-setup/macos/dream/chats.py");
-        let _ = std::process::Command::new("/usr/bin/python3").arg("-I").arg(archive).args(["restore", id]).arg(transcript(config, cwd, id))
-            .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
-    }
+/// His chats archive, which holds a closed session's transcript exact.
+pub(super) fn archive() -> PathBuf {
+    Path::new(&std::env::var("HOME").unwrap_or_default()).join("self/my-setup/macos/dream/chats.py")
+}
+
+/// A closed session's transcript of the default profile is deleted once `archive` holds it, so it is written back before
+/// a resume, into the folder Claude reads for `cwd`: the archive's own path is where the session first ran, which a moved
+/// project no longer is (29/11: ~/self/trading became ~/self/money/trading). Awaited, never blocking: a long transcript
+/// takes seconds, and the worker's one thread still has the sent prompt to show (28/12: 12 s for 116 MB on a busy Mac).
+pub(super) async fn restore(archive: &Path, id: &str, config: &Path, cwd: &str) {
+    let _ = tokio::process::Command::new("/usr/bin/python3").arg("-I").arg(archive).args(["restore", id]).arg(transcript(config, cwd, id))
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().await;
+}
+
+/// Whether Claude keeps a transcript of this conversation, so the process can `--resume` it.
+pub(super) fn saved(id: &str, config: &Path) -> bool {
     let kept: Vec<PathBuf> = std::fs::read_dir(config.join("projects")).into_iter().flatten().flatten().map(|project| project.path().join(format!("{id}.jsonl"))).filter(|file| file.exists()).collect();
     let (blank, spoken): (Vec<_>, Vec<_>) = kept.into_iter().partition(|file| is_blank(file));
     if spoken.is_empty() {
@@ -57,11 +64,38 @@ mod tests {
         std::fs::write(folder.join("titled.jsonl"), "{\"type\":\"custom-title\",\"sessionId\":\"titled\"}\n").unwrap();
         std::fs::write(folder.join("spoken.jsonl"), "{\"type\":\"custom-title\"}\n{\"type\":\"user\",\"uuid\":\"u-1\"}\n").unwrap();
 
-        let found = ["titled", "spoken", "missing"].map(|id| saved(id, &config, "/work", false));
+        let found = ["titled", "spoken", "missing"].map(|id| saved(id, &config));
         let left = ["titled", "spoken"].map(|id| folder.join(format!("{id}.jsonl")).exists());
 
         std::fs::remove_dir_all(&config).unwrap();
         assert_eq!((found, left), ([false, true, false], [false, true]));
+    }
+
+    #[test]
+    fn other_work_goes_on_while_a_slow_transcript_is_written_back() {
+        let root = std::env::temp_dir().join(format!("vcx-slow-restore-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let archive = root.join("slow.py");
+        std::fs::write(&archive, "import pathlib, sys, time\ntime.sleep(0.5)\npathlib.Path(sys.argv[3]).parent.mkdir(parents=True)\npathlib.Path(sys.argv[3]).write_text('restored')\n").unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+
+        let (restored_first, written) = runtime.block_on(async {
+            let restoring = restore(&archive, "s1", &root, "/work");
+            tokio::pin!(restoring);
+            let restored_first = tokio::select! {
+                biased;
+                () = &mut restoring => true,
+                () = tokio::task::yield_now() => false,
+            };
+            if !restored_first {
+                restoring.await;
+            }
+            (restored_first, std::fs::read_to_string(transcript(&root, "/work", "s1")))
+        });
+
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(written.unwrap(), "restored");
+        assert!(!restored_first, "the restore held the thread");
     }
 
     #[test]

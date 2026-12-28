@@ -73,6 +73,8 @@ pub struct ClaudeConnection {
     process: RefCell<Option<Lines>>,
     /// What the process printed and `read` has not taken yet. Here and not in the reader task, so a freeze sees it.
     lines: RefCell<Option<Reading>>,
+    /// Held while a process starts, its transcript's restore included.
+    starting: tokio::sync::Mutex<()>,
     /// Which process a reader belongs to: the lines and the end of a replaced process are dropped.
     generation: Cell<u64>,
     waiting: RefCell<HashMap<String, oneshot::Sender<Result<Object, String>>>>,
@@ -115,6 +117,7 @@ impl ClaudeConnection {
             options,
             process: RefCell::new(None),
             lines: RefCell::new(None),
+            starting: tokio::sync::Mutex::default(),
             generation: Cell::new(0),
             waiting: RefCell::default(),
             events,
@@ -135,7 +138,7 @@ impl ClaudeConnection {
     /// prompt, a permission or a control request is in flight: the next image could not rebuild a turn. The
     /// environment stays out of it: it may hold his secrets, and the next image gives its agents the same one.
     pub fn freeze(&self) -> Option<Value> {
-        if self.closed.get() || !self.waiting.borrow().is_empty() || !self.stream.borrow().idle() {
+        if self.closed.get() || self.starting.try_lock().is_err() || !self.waiting.borrow().is_empty() || !self.stream.borrow().idle() {
             return None;
         }
         let agent = match self.process.borrow().as_ref() {
@@ -267,7 +270,7 @@ impl ClaudeConnection {
             .map(str::to_owned).into();
         arguments.push(if stream.mode == "bypass" { "bypassPermissions" } else { "default" }.into());
         arguments.push("--allow-dangerously-skip-permissions".into());
-        arguments.push(if resume && transcripts::saved(&id, &self.options.paths.config, &stream.initial_directory, self.options.profile.is_none() && self.options.command.is_none()) { "--resume" } else { "--session-id" }.into());
+        arguments.push(if resume && transcripts::saved(&id, &self.options.paths.config) { "--resume" } else { "--session-id" }.into());
         arguments.push(id);
         if !["", "Claude"].contains(&stream.model.as_str()) {
             arguments.extend(["--model".to_owned(), stream.model.clone()]);
@@ -280,6 +283,23 @@ impl ClaudeConnection {
             arguments.extend(["--append-system-prompt".to_owned(), instructions.clone()]);
         }
         arguments
+    }
+
+    /// Starts claude unless it runs, its transcript written back first. One start at a time: a second one would find
+    /// the transcript half written and resume from it.
+    async fn wake(self: &Rc<Self>, resume: bool) -> Result<(), AgentError> {
+        let _starting = self.starting.lock().await;
+        if self.running() {
+            return Ok(());
+        }
+        if resume && self.options.profile.is_none() && self.options.command.is_none() {
+            let (cwd, id) = { let stream = self.stream.borrow(); (stream.initial_directory.clone(), stream.session_id().to_owned()) };
+            transcripts::restore(&transcripts::archive(), &id, &self.options.paths.config, &cwd).await;
+        }
+        if self.closed.get() {
+            return Err(failure("Claude is disconnected."));
+        }
+        self.launch(resume)
     }
 
     fn launch(self: &Rc<Self>, resume: bool) -> Result<(), AgentError> {
@@ -414,7 +434,7 @@ impl ClaudeConnection {
             return Ok(metadata);
         }
         if !self.running() {
-            self.launch(self.resumed.get())?;
+            self.wake(self.resumed.get()).await?;
         }
         let mut result = self.initialize().await?;
         let models: Vec<Value> = result.get("models").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -454,7 +474,7 @@ impl ClaudeConnection {
 
     async fn turn(self: &Rc<Self>, steering: bool, params: &Object) -> Answer {
         if !self.running() {
-            self.launch(self.resumed.get())?;
+            self.wake(self.resumed.get()).await?;
             self.resumed.set(true);
         }
         let pieces = params.get("input").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -532,7 +552,7 @@ impl ClaudeConnection {
     /// A resumed claude replays a saved uuid as done without running it, so each prompt goes again under a new uuid,
     /// the steered ones too: they waited in the killed process's queue.
     async fn resend(self: &Rc<Self>, prompt: Object, effort: Option<String>) -> Result<(), AgentError> {
-        self.launch(true)?;
+        self.wake(true).await?;
         self.stream.borrow_mut().notes.give_again();
         if !self.stream.borrow().notes.is_empty() {
             self.initialize().await?;

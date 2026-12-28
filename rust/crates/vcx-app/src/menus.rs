@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
+use objc2_app_kit::{NSApplication, NSControlStateValueOff, NSControlStateValueOn, NSEventModifierFlags, NSMenu, NSMenuItem};
 use objc2_foundation::{MainThreadMarker, NSString};
 
 pub const FILE: &str = "File";
@@ -36,6 +36,8 @@ pub enum MenuAction {
     CloseNow,
     /// ⌘F in the Edit menu: the front window's find bar opens, or closes if open.
     Find,
+    /// The question each reply ends on is read aloud, or no longer.
+    ReadAloud,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,11 +49,12 @@ pub struct Entry {
 }
 
 /// New Window and Open Project are reached with the pointer alone: they have no keys.
-pub fn file_entries() -> [Entry; 3] {
+pub fn file_entries() -> [Entry; 4] {
     [
         Entry { title: "New Window", key: "", modifiers: COMMAND, action: MenuAction::NewWindow },
         Entry { title: "Open Project…", key: "", modifiers: COMMAND, action: MenuAction::OpenProject },
         Entry { title: "Close Window", key: "w", modifiers: COMMAND, action: MenuAction::DetachWindow },
+        Entry { title: "Read Next Steps Aloud", key: "", modifiers: COMMAND, action: MenuAction::ReadAloud },
     ]
 }
 
@@ -63,6 +66,7 @@ fn selector(action: MenuAction) -> Sel {
         MenuAction::CloseWindow => sel!(closeWindow:),
         MenuAction::CloseNow => sel!(closeNow:),
         MenuAction::Find => sel!(toggleFind:),
+        MenuAction::ReadAloud => sel!(toggleReadAloud:),
     }
 }
 
@@ -113,6 +117,12 @@ define_class!(
         #[unsafe(method(toggleFind:))]
         fn toggle_find(&self, _sender: Option<&AnyObject>) {
             (self.ivars().act)(MenuAction::Find);
+        }
+
+        // SAFETY: as above.
+        #[unsafe(method(toggleReadAloud:))]
+        fn toggle_read_aloud(&self, _sender: Option<&AnyObject>) {
+            (self.ivars().act)(MenuAction::ReadAloud);
         }
 
         // SAFETY: `validateMenuItem:` takes the item and returns a BOOL.
@@ -224,6 +234,15 @@ pub fn bind(mtm: MainThreadMarker, shortcuts: &serde_json::Value) {
     }
 }
 
+/// Ticks the File menu's item while next steps are read aloud.
+pub fn show_reading(mtm: MainThreadMarker, reading: bool) {
+    let file = NSApplication::sharedApplication(mtm).mainMenu().and_then(|bar| bar.itemWithTitle(&NSString::from_str(FILE))?.submenu());
+    let Some(file) = file else { return };
+    for item in (0..file.numberOfItems()).filter_map(|index| file.itemAtIndex(index)).filter(|item| item.action() == Some(selector(MenuAction::ReadAloud))) {
+        item.setState(if reading { NSControlStateValueOn } else { NSControlStateValueOff });
+    }
+}
+
 /// Sends the action of the item titled `title`, in whichever menu holds it, as a click on it would; false if none.
 pub fn perform(mtm: MainThreadMarker, title: &str) -> bool {
     let Some(bar) = NSApplication::sharedApplication(mtm).mainMenu() else { return false };
@@ -300,7 +319,7 @@ mod tests {
 
     #[test]
     fn offers_the_file_menu_titles_keys_and_modifiers() {
-        let expected = [("New Window", "", COMMAND), ("Open Project…", "", COMMAND), ("Close Window", "w", COMMAND)];
+        let expected = [("New Window", "", COMMAND), ("Open Project…", "", COMMAND), ("Close Window", "w", COMMAND), ("Read Next Steps Aloud", "", COMMAND)];
 
         let offered: Vec<(&str, &str, NSEventModifierFlags)> = file_entries().iter().map(|entry| (entry.title, entry.key, entry.modifiers)).collect();
 
@@ -330,7 +349,7 @@ mod tests {
 
         let routed: Vec<(MenuAction, Sel)> = entries.iter().map(|entry| (entry.action, selector(entry.action))).collect();
 
-        let expected = [(MenuAction::NewWindow, sel!(newWindow:)), (MenuAction::OpenProject, sel!(openProject:)), (MenuAction::DetachWindow, sel!(detachWindow:))];
+        let expected = [(MenuAction::NewWindow, sel!(newWindow:)), (MenuAction::OpenProject, sel!(openProject:)), (MenuAction::DetachWindow, sel!(detachWindow:)), (MenuAction::ReadAloud, sel!(toggleReadAloud:))];
         assert_eq!(routed, expected);
     }
 }

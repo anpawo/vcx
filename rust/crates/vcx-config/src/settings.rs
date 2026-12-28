@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 pub const DEFAULT_PROVIDER: &str = "auto";
 pub const DEFAULT_MODE: &str = "bypass";
+const SPEAKS_NEXT: &str = "speakNext";
 const TOKEN_ENDING: &str = "tokenEnding";
 /// The model a login's windows open on; none (or empty) is the provider's own default.
 const ACCOUNT_MODEL: &str = "model";
@@ -132,6 +133,15 @@ impl Settings {
 
     pub fn set_mode(&mut self, mode: &str) {
         self.set("mode", Json::from(mode));
+    }
+
+    /// Whether the question a reply ends on is read aloud.
+    pub fn speaks_next(&self) -> bool {
+        self.get(SPEAKS_NEXT).and_then(Json::as_bool).unwrap_or(true)
+    }
+
+    pub fn set_speaks_next(&mut self, speaks: bool) {
+        self.set(SPEAKS_NEXT, Json::from(speaks));
     }
 
     pub fn accounts(&self) -> Vec<Account> {

@@ -258,7 +258,7 @@ mod tests {
     }
 
     fn answered(ending: Option<&str>, question: Option<&str>) -> Summary {
-        let latest = Latest { ending: ending.map(str::to_owned), since: None, question: question.map(str::to_owned) };
+        let latest = Latest { ending: ending.map(str::to_owned), since: None, question: question.map(str::to_owned), spoken: None };
         Summary { answered: true, latest: Some(latest), ..summary("ready") }
     }
 

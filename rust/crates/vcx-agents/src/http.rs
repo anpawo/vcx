@@ -160,7 +160,7 @@ async fn read_head(reader: &mut BufReader<TcpStream>) -> io::Result<(u16, Vec<(S
 
 impl Response {
     /// The next bytes of the body, chunked encoding taken off; `None` at its end.
-    async fn piece(&mut self) -> io::Result<Option<Vec<u8>>> {
+    pub async fn piece(&mut self) -> io::Result<Option<Vec<u8>>> {
         if self.done {
             return Ok(None);
         }

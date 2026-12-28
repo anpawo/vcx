@@ -119,9 +119,10 @@ impl App {
             let _ = self.close_window(key);
             return;
         }
-        // The task bar's colour follows the state at once, not at the next task-file tick.
+        // The task bar's colour and the voice follow the state at once, not at the next task-file tick.
         if state_changed {
             self.show_tasks();
+            self.read_next_steps();
         }
         if let Some(host) = host {
             self.show_agent_counts(&host);

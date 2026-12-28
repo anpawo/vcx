@@ -27,6 +27,7 @@ mod requests;
 mod scroll;
 pub mod settings;
 mod sheet;
+mod speech;
 pub mod tasks;
 mod terminate;
 mod update;

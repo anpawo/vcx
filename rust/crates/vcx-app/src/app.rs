@@ -13,7 +13,7 @@ mod restoring;
 mod saving;
 mod ticking;
 
-use crate::{awake, banner, dock, fleet, focus, folder, freeze, hold, local, login, machine, menus, placement, relaunch, requests, scroll, tasks, terminate};
+use crate::{awake, banner, dock, fleet, focus, folder, freeze, hold, local, login, machine, menus, placement, relaunch, requests, scroll, speech, tasks, terminate};
 use crate::control::{self, Request};
 use crate::menus::MenuAction;
 use crate::settings::{self, Settings};
@@ -188,6 +188,8 @@ pub(crate) struct App {
     /// Holds the sessions he is not driving while the Mac is saturated; none in a check.
     hold: Option<hold::Hold>,
     waits: banner::Waits,
+    /// Reads next steps aloud; none in a check.
+    speech: Option<speech::Speech>,
     lock: File,
     /// Windows whose session is ending, out of sight until the worker says it ended.
     ending: BTreeMap<u64, Win>,
@@ -273,6 +275,8 @@ pub fn run(options: Options) -> Result<Infallible, String> {
     let task_places = tasks::read_places(&options.homes.task_places());
     let hold = (!options.windowless).then(|| hold::Hold::start(&options.homes.worker_state()));
     let growth = Arc::new(machine::growth::Growth::kept_in(options.homes.state.join("disk-sizes.json")));
+    let speech = (!options.windowless).then(|| speech::Speech::start(options.homes.shared_settings().load().is_ok_and(|settings| settings.speaks_next())));
+    menus::show_reading(mtm, speech.as_ref().is_some_and(speech::Speech::on));
     let mut app = App {
         homes: options.homes,
         settings,
@@ -305,6 +309,7 @@ pub fn run(options: Options) -> Result<Infallible, String> {
         awake: (!options.windowless).then(awake::Awake::start),
         hold,
         waits: banner::Waits::default(),
+        speech,
         lock,
         ending: BTreeMap::new(),
         closes: Vec::new(),
@@ -492,6 +497,7 @@ impl App {
             MenuAction::DetachWindow => return front.and_then(|key| self.detach_window(key)),
             MenuAction::CloseWindow => return front.and_then(|key| self.ask_close(key)),
             MenuAction::CloseNow => return front.and_then(|key| self.close_window(key)),
+            MenuAction::ReadAloud => self.toggle_reading(),
             MenuAction::Find => {
                 if let Some(win) = front.or_else(|| self.windows.keys().next().copied()).and_then(|key| self.windows.get(&key)) {
                     win.pane.read(TOGGLE_FIND, |_| {});

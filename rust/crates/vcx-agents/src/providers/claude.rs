@@ -491,7 +491,7 @@ impl ClaudeConnection {
             return Err(failure("The Claude turn has changed. Your draft has been kept."));
         }
         let user = text(params, "clientUserMessageId").map_or_else(crate::shape::new_id, str::to_owned);
-        let (line, effects) = self.stream.borrow_mut().prompt(&user, content, steering);
+        let (line, effects) = self.stream.borrow_mut().prompt(&user, content, steering, params.get("typed") == Some(&Value::Bool(true)));
         if let Some((prompt, note)) = noted {
             self.stream.borrow_mut().notes.add(&user, &prompt, note);
         }

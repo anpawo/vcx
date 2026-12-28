@@ -28,6 +28,8 @@ const TURN_WAIT: Duration = Duration::from_secs(240);
 const SOCKET_WAIT: Duration = Duration::from_secs(20);
 /// A stopped turn ends at once; the sleep it interrupted would last a minute.
 const STOP_WAIT: Duration = Duration::from_secs(30);
+/// Claude moves a command to the background only once it has run a while (between 1 and 1.6 s measured); sent sooner, a message stops it.
+const BACKGROUNDABLE_AFTER: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::from_millis(50);
 const KILL_GRACE: Duration = Duration::from_millis(500);
 const PRIVATE_FOLDER: u32 = 0o700;
@@ -523,6 +525,32 @@ fn a_real_claude_turn_stopped_mid_command_ends_and_the_next_one_answers() {
     if enabled() {
         a_stopped_turn_ends_at_once_and_the_agent_takes_the_next("claude");
     }
+}
+
+#[test]
+#[ignore = "real agent: VCX_REAL_AGENTS=1, spends his quota"]
+fn a_real_claude_reads_a_typed_message_sent_now_while_its_command_goes_on() {
+    if !enabled() {
+        return;
+    }
+    let worker = RealWorker::start("claude-send-now", &this_build(), "claude", "bypass");
+    let mut held = open(&worker);
+    let finished = worker.work.join("finished");
+    let typed = |text: &str| json!({"text": text, "images": [], "typed": true});
+    let command = format!("Run exactly this shell command once, in the foreground: sleep 20; touch '{}'\nThen reply with the single word: late", finished.display());
+    held.lease.perform(&held.peer.client, "send", typed(&command)).unwrap();
+    follow(&mut held, TURN_WAIT, "the sleep command", |state| busy(state) && items_of(state, "commandExecution").next().is_some());
+
+    held.lease.perform(&held.peer.client, "send", typed(PONG)).unwrap();
+    follow(&mut held, STOP_WAIT, "the message waiting to be read", |state| items_of(state, "userMessage").any(|item| item.get("queued") == Some(&json!(true))));
+    std::thread::sleep(BACKGROUNDABLE_AFTER);
+    held.lease.perform(&held.peer.client, "sendNow", json!({})).unwrap();
+    follow(&mut held, STOP_WAIT, "the answer to the message", |state| items_of(state, "agentMessage").any(|item| item["text"].as_str().is_some_and(|text| text.contains("pong"))));
+    let read_before_the_end = !finished.exists();
+    follow(&mut held, STOP_WAIT, "the end of the command", |_| finished.exists());
+
+    assert!(read_before_the_end, "the message waited for the command");
+    assert_eq!(vcx_conformance::peer::user_rows(held.replica.state().unwrap()), 2);
 }
 
 #[test]

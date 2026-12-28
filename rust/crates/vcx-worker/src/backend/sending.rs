@@ -31,6 +31,17 @@ fn late_ack_leaves_time_for_the_worker_to_answer_after_prompt_preparation() {
     assert!(deadline < vcx_proto::client::REQUEST_TIMEOUT);
 }
 
+/// Where a prompt comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Source {
+    /// He typed it in a window: Claude then keeps a running command going, in the background, when he sends it now.
+    Typed,
+    /// Another window's agent, or a prompt no composer sent.
+    Other,
+    /// A prompt already shown, sent again to a fallback account.
+    Retry,
+}
+
 pub(super) enum Prepared {
     /// The prompt must not go.
     Refused,
@@ -41,11 +52,12 @@ pub(super) enum Prepared {
 
 impl SessionBackend {
     pub(super) async fn send(self: Rc<Self>, text: &str, images: &[String], draft: Option<Vec<Value>>, generation: Option<i64>, retry: bool) -> Result<Object, String> {
-        self.send_as(text, images, draft, generation, retry, None).await
+        self.send_as(text, images, draft, generation, if retry { Source::Retry } else { Source::Other }, None).await
     }
 
     /// `send`, for a skill also with its piece, its prompt showing the skill as it was typed.
-    pub(super) async fn send_as(self: Rc<Self>, text: &str, images: &[String], draft: Option<Vec<Value>>, generation: Option<i64>, retry: bool, skill: Option<Skill>) -> Result<Object, String> {
+    pub(super) async fn send_as(self: Rc<Self>, text: &str, images: &[String], draft: Option<Vec<Value>>, generation: Option<i64>, source: Source, skill: Option<Skill>) -> Result<Object, String> {
+        let retry = source == Source::Retry;
         let started = std::time::Instant::now();
         let prepared = if retry { Prepared::Ready } else { self.prepare_turn().await };
         if matches!(prepared, Prepared::Refused) {
@@ -68,6 +80,9 @@ impl SessionBackend {
                 self.schedule();
                 return Ok(Object::new());
             }
+        }
+        if source == Source::Typed && self.session.borrow().provider.facts().features.send_now {
+            outgoing.params["typed"] = json!(true);
         }
         if let Some(skill) = skill {
             if let (Some(piece), Some(input)) = (skill.piece, outgoing.params["input"].as_array_mut()) {

@@ -424,7 +424,7 @@ impl App {
     /// What he typed in the popup of a linked session's chat, sent as if typed in its own window.
     pub(super) fn send_linked(&self, host: &str, source: &str, text: String) {
         if let Some(link) = self.linked_of(host, source) {
-            link.handle.send(Message::Act { action: "send", params: json!({"text": text, "images": []}) });
+            link.handle.send(Message::Act { action: "send", params: json!({"text": text, "images": [], "typed": true}) });
         }
     }
 

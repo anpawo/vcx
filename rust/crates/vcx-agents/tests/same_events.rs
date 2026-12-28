@@ -27,7 +27,7 @@ fn reads_the_recorded_claude_turn_into_the_shared_steps() {
     let user = lines.iter().find(|(dir, message)| dir == "send" && message["type"] == "user").unwrap().1.clone();
     let mut stream = ClaudeStream::new(PROJECT, "ask", claude_paths());
 
-    let (line, mut effects) = stream.prompt(user["uuid"].as_str().unwrap(), user["message"]["content"].as_array().unwrap().clone(), false);
+    let (line, mut effects) = stream.prompt(user["uuid"].as_str().unwrap(), user["message"]["content"].as_array().unwrap().clone(), false, false);
     for message in received("claude-turn.jsonl") {
         effects.extend(stream.receive(&message));
     }
@@ -107,8 +107,8 @@ fn keeps_the_turn_open_for_a_prompt_claude_queued_while_it_wrote_the_answer() {
     let mut stream = ClaudeStream::new(PROJECT, "ask", claude_paths());
     let text = |words: &str| vec![json!({"type": "text", "text": words})];
     let line = |value: serde_json::Value| value.as_object().unwrap().clone();
-    let (_, mut effects) = stream.prompt("A", text("why?"), false);
-    effects.extend(stream.prompt("B", text("and then?"), true).1);
+    let (_, mut effects) = stream.prompt("A", text("why?"), false, false);
+    effects.extend(stream.prompt("B", text("and then?"), true, false).1);
 
     for message in [
         json!({"type": "command_lifecycle", "command_uuid": "B", "state": "queued"}),
@@ -130,7 +130,7 @@ fn keeps_the_turn_open_for_a_prompt_claude_queued_while_it_wrote_the_answer() {
 fn keeps_the_turn_open_through_the_empty_result_a_resumed_claude_gives_a_stopped_background_task() {
     let mut stream = ClaudeStream::new(PROJECT, "ask", claude_paths());
     let line = |value: serde_json::Value| value.as_object().unwrap().clone();
-    let (_, mut effects) = stream.prompt("A", vec![json!({"type": "text", "text": "so?"})], false);
+    let (_, mut effects) = stream.prompt("A", vec![json!({"type": "text", "text": "so?"})], false, false);
 
     // Recorded from claude --resume after the previous process left a background shell running.
     for message in [
@@ -154,7 +154,7 @@ fn keeps_the_turn_open_through_the_empty_result_a_resumed_claude_gives_a_stopped
 fn reports_a_turn_claude_failed_for_want_of_a_login_without_showing_its_text_as_an_answer() {
     let mut stream = ClaudeStream::new(PROJECT, "ask", claude_paths());
     let prompt = json!([{"type": "text", "text": "hi"}]).as_array().unwrap().clone();
-    let (_, mut effects) = stream.prompt("A", prompt, false);
+    let (_, mut effects) = stream.prompt("A", prompt, false, false);
 
     for message in [
         json!({"type": "assistant", "message": {"id": "m1", "model": "<synthetic>", "role": "assistant", "content": [{"type": "text", "text": "Not logged in · Please run /login"}]}, "error": "authentication_failed", "is_api_error_message": true, "api_error": "no_credential"}),
@@ -347,4 +347,19 @@ fn ends_the_turn_of_a_phone_command_that_has_no_result() {
     let effects = phone_stream(&[lifecycle("started"), lifecycle("completed")], &mut stream);
 
     assert_eq!(methods(&effects), ["turn/started", "turn/completed"]);
+}
+
+#[test]
+fn marks_only_a_prompt_he_typed_as_his_and_shows_no_second_copy_when_its_echo_comes_late() {
+    let mut stream = ClaudeStream::new(PROJECT, "ask", claude_paths());
+    let words = || vec![json!({"type": "text", "text": "hello"})];
+
+    let (typed, _) = stream.prompt("P", words(), false, true);
+    let (other, _) = stream.prompt("Q", words(), true, false);
+    phone_stream(&[json!({"type": "result", "subtype": "success", "user_message_uuids": ["P", "Q"], "queued_turn_count": 0})], &mut stream);
+    let late = phone_stream(&[echo()], &mut stream);
+
+    assert_eq!(typed["origin"], json!({"kind": "human"}));
+    assert!(!other.contains_key("origin"));
+    assert!(!methods(&late).contains(&"item/completed".to_owned()));
 }

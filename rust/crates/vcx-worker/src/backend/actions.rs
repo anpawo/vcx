@@ -1,5 +1,6 @@
 //! What a window asks of its session.
 
+use super::sending::Source;
 use super::{Object, SessionBackend, object, text};
 use crate::question;
 use crate::server::Backend;
@@ -120,9 +121,10 @@ impl SessionBackend {
         }
         let draft = params.get("draft").and_then(Value::as_array).cloned();
         let generation = params.get("generation").and_then(Value::as_i64);
+        let source = if params.get("typed") == Some(&json!(true)) { Source::Typed } else { Source::Other };
         let result = match skill {
-            Some(skill) => Rc::clone(&self).send_as(&skill.text.clone(), &images, draft, generation, false, Some(skill)).await?,
-            None => Rc::clone(&self).send_as(text, &images, draft, generation, false, None).await?,
+            Some(skill) => Rc::clone(&self).send_as(&skill.text.clone(), &images, draft, generation, source, Some(skill)).await?,
+            None => Rc::clone(&self).send_as(text, &images, draft, generation, source, None).await?,
         };
         self.publish();
         Ok(result)

@@ -280,7 +280,7 @@ impl Pane {
                 vec![Note::Local(text)]
             }
             FromPage::Send { text, images, draft, generation } => {
-                let mut params = json!({"text": text, "images": images});
+                let mut params = json!({"text": text, "images": images, "typed": true});
                 if let (Some(draft), Some(generation)) = (draft, generation) {
                     params["draft"] = draft;
                     params["generation"] = json!(generation);

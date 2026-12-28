@@ -101,6 +101,8 @@ pub struct ClaudeStream {
     remote_turn: Option<String>,
     pub resent: HashMap<String, String>,
     pub steered: HashMap<String, Object>,
+    /// Every prompt VCX sent as typed by him: claude's copy of one is no prompt from his phone, however late it comes.
+    typed: HashSet<String>,
     /// Empty between turns, so a freeze leaves none behind.
     pub notes: Notes,
     pub metadata: Option<Object>,
@@ -147,6 +149,7 @@ impl ClaudeStream {
             remote_turn: None,
             resent: HashMap::new(),
             steered: HashMap::new(),
+            typed: HashSet::new(),
             notes: Notes::default(),
             metadata: None,
             served_model: None,
@@ -193,8 +196,12 @@ impl ClaudeStream {
     }
 
     /// The line that sends a prompt, and `turn/started` unless it steers the running turn.
-    pub fn prompt(&mut self, user_id: &str, content: Vec<Value>, steering: bool) -> (Object, Vec<Effect>) {
-        let line = object(json!({"type": "user", "uuid": user_id, "message": {"role": "user", "content": content}}));
+    pub fn prompt(&mut self, user_id: &str, content: Vec<Value>, steering: bool, typed: bool) -> (Object, Vec<Effect>) {
+        let mut line = object(json!({"type": "user", "uuid": user_id, "message": {"role": "user", "content": content}}));
+        if typed {
+            line.insert("origin".into(), json!({"kind": "human"}));
+            self.typed.insert(user_id.to_owned());
+        }
         let mut out = Vec::new();
         if steering {
             self.steered.insert(user_id.to_owned(), line.clone());
@@ -575,7 +582,8 @@ impl ClaudeStream {
         }
         // A prompt typed in another Remote Control client (the phone app): VCX did not send it, so it has no row yet.
         if text(&origin, "kind") == Some("human") {
-            if let Some(id) = text(message, "uuid").filter(|id| !self.pending_users.iter().any(|pending| pending == id)) {
+            let sent_here = |id: &str| self.typed.contains(self.resent.get(id).map_or(id, String::as_str));
+            if let Some(id) = text(message, "uuid").filter(|id| !sent_here(id) && !self.pending_users.iter().any(|pending| pending == id)) {
                 if self.remote_turn.is_none() {
                     self.open_turn_if_idle(out);
                 }

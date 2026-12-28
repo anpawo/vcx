@@ -1,6 +1,7 @@
 //! The slash commands the worker answers itself: an error becomes a notice, and a command that needs a choice answers the menu to open.
 
 use super::accounts::ACCOUNT_OPERATIONS;
+use super::sending::Source;
 use super::{Object, SessionBackend, object, shortcuts};
 use crate::fallback;
 use crate::providers::{self, Configure};
@@ -134,7 +135,7 @@ impl SessionBackend {
     /// The frontend's own commands are refused. Only errors go into the chat here.
     pub(super) async fn command(self: Rc<Self>, text: &str) -> Result<Object, String> {
         if let Some(skill) = self.skill(text) {
-            return self.send_as(&skill.text.clone(), &[], None, None, false, Some(skill)).await;
+            return self.send_as(&skill.text.clone(), &[], None, None, Source::Other, Some(skill)).await;
         }
         let token = text.split_whitespace().next().unwrap_or_default().to_lowercase();
         let verb = format!("/{}", token.rsplit(':').next().unwrap_or_default().trim_matches('/'));

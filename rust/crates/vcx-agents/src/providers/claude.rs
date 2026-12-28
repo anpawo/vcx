@@ -46,6 +46,8 @@ const REMOTE_CONTROL_WAITS: [u64; 3] = [0, 5, 20];
 pub const SLEEP_AFTER: Duration = Duration::from_secs(20 * 60);
 /// How often a quiet process that still has something running (a background task, a pending wakeup) is looked at again.
 const SLEEP_RECHECK: Duration = Duration::from_secs(60);
+/// Time for the phone server's claude that took the session to be frozen (`vcx --take-phone`), before it is taken back.
+const RECLAIM_AFTER: Duration = Duration::from_secs(4);
 /// The Remote Control session a new claude goes on in, rather than opening one of its own.
 const REMOTE_SESSION_VARIABLE: &str = "CLAUDE_BRIDGE_REATTACH_SESSION";
 
@@ -314,6 +316,9 @@ impl ClaudeConnection {
             match line {
                 Line::Message(message) => {
                     self.last_activity.set(Instant::now());
+                    if remote::lost(&message) && self.phone_session().is_some() {
+                        tokio::task::spawn_local(Rc::clone(&self).reclaim(generation));
+                    }
                     let effects = self.stream.borrow_mut().receive(&message);
                     self.apply(effects);
                 }
@@ -333,6 +338,12 @@ impl ClaudeConnection {
                 }
             }
         }
+    }
+
+    /// The phone server started a claude of its own for a message to this conversation, and his phone left with it.
+    async fn reclaim(self: Rc<Self>, generation: u64) {
+        tokio::time::sleep(RECLAIM_AFTER).await;
+        self.remote_control(generation).await;
     }
 
     /// claude -p leaves Remote Control to its host, so VCX turns it on for every process it starts.
@@ -578,6 +589,7 @@ impl ClaudeConnection {
         if let Some(process) = self.process.borrow_mut().take() {
             process.close(libc::SIGTERM);
         }
+        remote::release(&vcx_config::WorkerHomes::from_env().state, self.stream.borrow().session_id());
     }
 }
 

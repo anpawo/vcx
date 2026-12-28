@@ -63,6 +63,21 @@ fn session(connection: &ClaudeConnection) -> Option<String> {
     route_id(serde_json::from_slice::<Value>(&file).ok()?["bridgeSessionId"].as_str()?)
 }
 
+/// Another claude took the Remote Control session from this one.
+pub(super) fn lost(message: &Object) -> bool {
+    text(message, "subtype") == Some("bridge_state") && text(message, "state") == Some("failed") && text(message, "failure_kind") == Some("ended_elsewhere")
+}
+
+/// Ends the phone server's frozen claude with the window it stood in for, so the server is free to start another.
+pub(super) fn release(worker_state: &Path, session: &str) {
+    let (Some(pid), Some(remote)) = (vcx_config::phone::server(worker_state, session), vcx_config::phone::remote(worker_state, session)) else { return };
+    let Ok(listed) = std::process::Command::new("/bin/ps").args(["-ww", "-o", "args=", "-p", &pid.to_string()]).output() else { return };
+    if route_id(&remote).is_some_and(|id| String::from_utf8_lossy(&listed.stdout).split_whitespace().any(|word| word == id)) {
+        // SAFETY: a signal to a process just read as the server's claude for this very session.
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+}
+
 fn route_id(id: &str) -> Option<String> {
     let bare = id.strip_prefix("session_").or_else(|| id.strip_prefix("cse_"))?;
     (!bare.is_empty() && bare.bytes().all(|byte| byte.is_ascii_alphanumeric())).then(|| format!("cse_{bare}"))
@@ -191,6 +206,15 @@ mod tests {
 
     fn event(source: &str, payload: Value) -> Value {
         json!({"sequence_num": "23", "source": source, "payload": payload})
+    }
+
+    #[test]
+    fn only_a_takeover_by_another_claude_loses_the_phone_session() {
+        let state = |state, kind| crate::shape::object(json!({"type": "system", "subtype": "bridge_state", "state": state, "failure_kind": kind}));
+
+        let read = [state("failed", "ended_elsewhere"), state("failed", "network"), state("connected", "")].map(|message| lost(&message));
+
+        assert_eq!(read, [true, false, false]);
     }
 
     #[test]

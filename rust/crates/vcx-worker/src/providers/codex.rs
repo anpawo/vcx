@@ -137,7 +137,8 @@ impl Behaviour for Own {
     fn developer_instructions(&self, account: &Account, cwd: &str, home: &Path) -> String {
         let folders = std::iter::once(provider::folder(account, home)).chain(instructions::folders(cwd));
         let native: Vec<PathBuf> = folders.filter_map(|folder| NATIVE_FILES.iter().map(|name| folder.join(name)).find(|file| file.exists())).collect();
-        claude::mapped::developer_instructions(cwd, home, &native)
+        let mapped = claude::mapped::developer_instructions(cwd, home, &native);
+        instructions::joined(&[&mapped, instructions::ACCOUNT_AUTONOMY])
     }
 
     fn refresh<'a>(&self, sources: Sources<'a>) -> Boxed<'a, Option<Update>> {

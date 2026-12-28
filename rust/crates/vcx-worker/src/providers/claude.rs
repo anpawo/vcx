@@ -5,7 +5,7 @@ pub mod mapped;
 
 use super::{Behaviour, Boxed, Configure, ListSkills, Sources, Update};
 use crate::capabilities::{Capabilities, command, folders, tilde, unavailable};
-use crate::instructions::{SESSION_TASKS, SKILLED_AGENT_INSTRUCTIONS, joined};
+use crate::instructions::{ACCOUNT_AUTONOMY, SESSION_TASKS, SKILLED_AGENT_INSTRUCTIONS, joined};
 use crate::provider::{Start, Started, environment, has_token, profile};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -60,7 +60,7 @@ impl Behaviour for Own {
     }
 
     fn developer_instructions(&self, _account: &Account, _cwd: &str, _home: &Path) -> String {
-        joined(&[SKILLED_AGENT_INSTRUCTIONS, SESSION_TASKS])
+        joined(&[SKILLED_AGENT_INSTRUCTIONS, SESSION_TASKS, ACCOUNT_AUTONOMY])
     }
 
     /// Hooks and instructions from his files, the rest from its catalog.

@@ -192,6 +192,6 @@ fn a_model_change_keeps_the_sessions_mode_effort_and_instructions_and_the_codex_
     let resumed: Value = serde_json::from_str(answer).unwrap();
     assert_eq!((&resumed["model"], &resumed["effort"], &resumed["excludeTurns"]), (&json!("fixture-model"), &json!("high"), &json!(true)));
     assert_eq!((&resumed["approvalPolicy"], &resumed["sandbox"]), (&json!("never"), &json!("danger-full-access")));
-    assert!(resumed["developerInstructions"].as_str().is_some_and(|text| !text.is_empty()), "{resumed}");
+    assert!(resumed["developerInstructions"].as_str().is_some_and(|text| text.contains(vcx_worker::instructions::ACCOUNT_AUTONOMY)), "{resumed}");
     assert_eq!((meta(state, "effort"), meta(state, "defaultEffort")), (&json!("high"), &json!("high")));
 }

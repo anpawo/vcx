@@ -5,6 +5,8 @@ use crate::providers;
 use std::path::{Component, Path, PathBuf};
 use vcx_config::Account;
 
+pub const ACCOUNT_AUTONOMY: &str = "Within the user's request, carry out authorized reads, checks and reversible steps without asking again. On the user's accounts, use the existing signed-in session or the account's normal sign-in flow. Keep credentials private. If access fails, try another authorized route and continue independent work. Ask only for the missing decision, required approval or interaction, such as a verification code entered directly in the app. Respect permission denials, account boundaries and the user's rules for sending, publishing, spending and destructive changes. Verify the result before reporting success.";
+
 /// His CLAUDE.md labels Fleet through FLEET_CONTEXT_FILE; this is what only VCX knows.
 // The chart kit is the long part: an agent with the show-data skill loads it when a reply needs it; the others keep
 // it here.
@@ -96,7 +98,7 @@ pub(crate) mod tests {
 
         let text = developer_instructions(&account(Provider::Claude), "/", &home.0);
 
-        assert_eq!(text, [SKILLED_AGENT_INSTRUCTIONS, SESSION_TASKS].join(SEPARATOR));
+        assert_eq!(text, [SKILLED_AGENT_INSTRUCTIONS, SESSION_TASKS, ACCOUNT_AUTONOMY].join(SEPARATOR));
     }
 
     #[test]
@@ -157,7 +159,7 @@ pub(crate) mod tests {
         let text = developer_instructions(&account(Provider::Codex), &home.0.join("project").to_string_lossy(), &home.0);
 
         let expected = [format!("Instructions from {}:\nGlobal rule.\n@~/.claude/RULES.md\n", global.display()), format!("Instructions from {}:\nError rule.\n", errors.display()), format!("Instructions from {}:\nProject rule.\n", project.display()), GUIDANCE.to_owned(), AGENT_INSTRUCTIONS.to_owned(), SESSION_TASKS.to_owned()];
-        assert_eq!(text, expected.join("\n\n"));
+        assert_eq!(text, format!("{}\n\n{ACCOUNT_AUTONOMY}", expected.join(SEPARATOR)));
     }
 
     #[test]

@@ -218,6 +218,16 @@ impl ClaudeStream {
         (line, out)
     }
 
+    /// Gives a prompt's line another id for claude, the prompt keeping its own in the chat.
+    pub fn send_as(&mut self, line: &mut Object, id: String) {
+        let Some(old) = line.insert("uuid".into(), id.clone().into()).and_then(|old| old.as_str().map(str::to_owned)) else { return };
+        for pending in self.pending_users.iter_mut().filter(|pending| **pending == old) {
+            pending.clone_from(&id);
+        }
+        let shown = self.resent.get(&old).cloned().unwrap_or(old);
+        self.resent.insert(id, shown);
+    }
+
     /// Nothing of a turn is held here: no prompt waits for its result, no permission for its answer.
     pub fn idle(&self) -> bool {
         self.pending_users.is_empty() && self.controls.is_empty() && !self.sending_now

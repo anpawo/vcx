@@ -11,6 +11,7 @@ mod image;
 mod models;
 mod remote;
 mod requests;
+mod standin;
 pub mod stream;
 mod subscription;
 mod transcripts;
@@ -50,6 +51,8 @@ const SLEEP_RECHECK: Duration = Duration::from_secs(60);
 const RECLAIM_AFTER: Duration = Duration::from_secs(4);
 /// The Remote Control session a new claude goes on in, rather than opening one of its own.
 const REMOTE_SESSION_VARIABLE: &str = "CLAUDE_BRIDGE_REATTACH_SESSION";
+/// Set to `off`, no session shows up on his phone: tests run real Claudes.
+const REMOTE_CONTROL_VARIABLE: &str = "VCX_REMOTE_CONTROL";
 
 pub struct ClaudeOptions {
     /// A fixed command (a fixture agent) replaces `claude` and skips the sign-in check and Remote Control.
@@ -83,6 +86,10 @@ pub struct ClaudeConnection {
     resumed: Cell<bool>,
     /// Each relaunch (idle sleep, reconnect) retries Remote Control, but its failure is told once per session.
     remote_control_warned: Cell<bool>,
+    /// The phone session of a claude put to sleep, kept reachable until it runs again.
+    standin: RefCell<Option<standin::Standin>>,
+    /// The next prompt may be the one a phone session was taken over with.
+    first_prompt: Cell<bool>,
     /// The running process took the prompt hook. A process kept across an update is asked again, which Claude accepts.
     hooked: Cell<bool>,
     developer_instructions: RefCell<String>,
@@ -124,6 +131,8 @@ impl ClaudeConnection {
             closed: Cell::new(false),
             resumed: Cell::new(false),
             remote_control_warned: Cell::new(false),
+            standin: RefCell::default(),
+            first_prompt: Cell::new(true),
             hooked: Cell::new(false),
             developer_instructions: RefCell::default(),
             history: RefCell::default(),
@@ -152,6 +161,7 @@ impl ClaudeConnection {
         let path = |path: &Option<PathBuf>| path.as_ref().map(|path| path.to_string_lossy().into_owned());
         Some(json!({
             "agent": agent,"stream": self.stream.borrow().frozen(), "resumed": self.resumed.get(), "remoteControlWarned": self.remote_control_warned.get(),
+            "standin": self.standin.borrow().as_ref().map(|standin| standin.session.clone()),
             "developerInstructions": *self.developer_instructions.borrow(), "history": *self.history.borrow(),
             "command": options.command, "cwd": options.cwd, "mode": options.mode, "log": path(&options.log), "settings": path(&options.settings), "profile": path(&options.profile),
         }))
@@ -178,12 +188,14 @@ impl ClaudeConnection {
         let (connection, incoming) = Self::new(options, stream);
         connection.resumed.set(state["resumed"] == true);
         connection.remote_control_warned.set(state["remoteControlWarned"] == true);
+        connection.first_prompt.set(false);
         *connection.developer_instructions.borrow_mut() = text("developerInstructions").unwrap_or_default();
         *connection.history.borrow_mut() = text("history").unwrap_or_default();
         if let Some((process, lines)) = process {
             connection.follow(process, lines);
         } else if connection.resumed.get() {
             connection.emit("vcx/asleep", json!({}));
+            connection.stand_in(text("standin"), None);
         }
         Ok((connection, incoming))
     }
@@ -221,14 +233,29 @@ impl ClaudeConnection {
             }
             let quiet = self.last_activity.get().elapsed() >= SLEEP_AFTER;
             if quiet && self.waiting.borrow().is_empty() && self.stream.borrow().may_sleep(Instant::now()) {
+                let session = remote::session(&self).filter(|_| !self.on_token());
                 self.generation.set(generation + 1);
-                if let Some(process) = self.process.borrow_mut().take() {
+                let process = self.process.borrow_mut().take();
+                if let Some(process) = &process {
                     process.close(libc::SIGTERM);
                 }
                 self.emit("vcx/asleep", json!({}));
+                self.stand_in(session, process.and_then(|process| process.pid));
                 return;
             }
         }
+    }
+
+    /// Keeps `session` within his phone's reach while claude sleeps; `stopped` is the process that had it.
+    fn stand_in(self: &Rc<Self>, session: Option<String>, stopped: Option<i32>) {
+        let Some(session) = session else { return };
+        *self.standin.borrow_mut() = Some(standin::Standin { session, token: None });
+        tokio::task::spawn_local(standin::keep(Rc::clone(self), self.generation.get(), stopped));
+    }
+
+    /// Whether the account runs on a token: his phone's sessions are his own login's, which it cannot answer.
+    fn on_token(&self) -> bool {
+        self.options.environment.iter().flatten().any(|(key, _)| key == vcx_config::provider::claude::TOKEN_VARIABLE)
     }
 
     pub fn thread(&self) -> String {
@@ -310,18 +337,17 @@ impl ClaudeConnection {
         let (cwd, id) = { let stream = self.stream.borrow(); (stream.initial_directory.clone(), stream.session_id().to_owned()) };
         transcripts::carry(&self.options.paths.config, &cwd, crate::process::standing(Path::new(&cwd)), &id);
         let mut environment = self.options.environment.clone();
-        // The phone session is his own login's: an account on a token cannot answer it.
-        if let (Some(environment), Some(remote)) = (&mut environment, self.phone_session())
-            && !environment.iter().any(|(key, _)| key == vcx_config::provider::claude::TOKEN_VARIABLE)
-        {
+        let kept = self.standin.borrow().as_ref().map(|standin| standin.session.replacen("cse_", "session_", 1));
+        if let (Some(environment), Some(remote)) = (&mut environment, kept.or_else(|| self.phone_session()).filter(|_| !self.on_token())) {
             environment.push((REMOTE_SESSION_VARIABLE.into(), remote));
         }
         let launch = Launch { command: &arguments, cwd: Path::new(&cwd), environment: environment.as_deref(), log: self.options.log.as_deref() };
         let (process, lines) = Lines::spawn(launch).map_err(|error| failure(format!("Cannot start Claude: {error}")))?;
         self.emit("vcx/launch", json!({"arguments": arguments, "pid": process.pid}));
         self.hooked.set(false);
+        self.standin.borrow_mut().take();
         let generation = self.follow(process, lines);
-        if self.options.command.is_none() {
+        if self.options.command.is_none() && std::env::var(REMOTE_CONTROL_VARIABLE).as_deref() != Ok("off") {
             tokio::task::spawn_local(Rc::clone(self).remote_control(generation));
         }
         Ok(())
@@ -480,7 +506,10 @@ impl ClaudeConnection {
             self.wake(self.resumed.get()).await?;
             self.resumed.set(true);
         }
-        let pieces = params.get("input").and_then(Value::as_array).cloned().unwrap_or_default();
+        let mut pieces = params.get("input").and_then(Value::as_array).cloned().unwrap_or_default();
+        let taken = if self.first_prompt.replace(false) { remote::taken(self, &spoken(&pieces)).await } else { None };
+        let photos = taken.as_ref().is_some_and(|taken| !taken.photos.is_empty());
+        pieces.extend(taken.iter().flat_map(|taken| taken.photos.iter().cloned()));
         let mut content = self.content(&pieces)?;
         let noted = self.take_notes(&mut content).await;
         let effort = params.get("effort").and_then(Value::as_str).map(str::to_owned);
@@ -491,7 +520,10 @@ impl ClaudeConnection {
             return Err(failure("The Claude turn has changed. Your draft has been kept."));
         }
         let user = text(params, "clientUserMessageId").map_or_else(crate::shape::new_id, str::to_owned);
-        let (line, effects) = self.stream.borrow_mut().prompt(&user, content, steering, params.get("typed") == Some(&Value::Bool(true)));
+        let (mut line, effects) = self.stream.borrow_mut().prompt(&user, content, steering, params.get("typed") == Some(&Value::Bool(true)));
+        if let Some(taken) = taken {
+            self.stream.borrow_mut().send_as(&mut line, taken.id);
+        }
         if let Some((prompt, note)) = noted {
             self.stream.borrow_mut().notes.add(&user, &prompt, note);
         }
@@ -501,6 +533,9 @@ impl ClaudeConnection {
         }
         self.resumed.set(true);
         self.apply(effects);
+        if photos {
+            self.emit("item/completed", json!({"item": {"id": user, "type": "userMessage", "content": pieces}}));
+        }
         Ok(json!({"turn": {"id": self.stream.borrow().turn}}))
     }
 
@@ -570,15 +605,7 @@ impl ClaudeConnection {
         };
         let mut sent = Vec::new();
         for mut message in std::iter::once(prompt).chain(queued) {
-            if let Some(old) = text(&message, "uuid").map(str::to_owned) {
-                let fresh = crate::shape::new_id();
-                message.insert("uuid".into(), fresh.clone().into());
-                let mut stream = self.stream.borrow_mut();
-                stream.resent.insert(fresh.clone(), old.clone());
-                for pending in stream.pending_users.iter_mut().filter(|pending| **pending == old) {
-                    *pending = fresh.clone();
-                }
-            }
+            self.stream.borrow_mut().send_as(&mut message, crate::shape::new_id());
             self.write(&message)?;
             sent.push(message);
         }
@@ -612,8 +639,15 @@ impl ClaudeConnection {
         if let Some(process) = self.process.borrow_mut().take() {
             process.close(libc::SIGTERM);
         }
+        if let Some(standin) = self.standin.borrow_mut().take() {
+            standin::archive(&standin);
+        }
         remote::release(&vcx_config::WorkerHomes::from_env().state, self.stream.borrow().session_id());
     }
+}
+
+fn spoken(pieces: &[Value]) -> String {
+    pieces.iter().filter_map(|piece| piece["text"].as_str()).collect::<Vec<_>>().join("\n")
 }
 
 pub type Connection = Rc<ClaudeConnection>;

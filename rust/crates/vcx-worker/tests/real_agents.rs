@@ -90,6 +90,7 @@ impl RealWorker {
         for (key, folder) in [("VCX_CONFIG_HOME", "config"), ("VCX_STATE_HOME", "state"), ("VCX_RUNTIME_HOME", "runtime"), ("TMPDIR", "tmp")] {
             command.env(key, self.root.join(folder));
         }
+        command.env("VCX_REMOTE_CONTROL", "off");
         for key in ["VCX_RUST_CONFIG_HOME", "VCX_RUST_STATE_HOME", "VCX_RUST_RUNTIME_HOME"] {
             command.env_remove(key);
         }

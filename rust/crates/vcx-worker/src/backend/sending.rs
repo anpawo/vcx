@@ -192,7 +192,7 @@ impl SessionBackend {
         self.start_continued(params).await;
     }
 
-    /// The agent that ended on Done with tasks open is sent its check (`session::done_check`).
+    /// The agent that ended on Done or Waiting with tasks open is sent its check (`session::done_check`).
     pub(super) async fn check_done(self: Rc<Self>, prompt: String) {
         let params = self.session.borrow_mut().start_check(&prompt);
         self.start_continued(params).await;

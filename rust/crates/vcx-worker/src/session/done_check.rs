@@ -1,13 +1,14 @@
 //! A turn that ends on `✓ Done:` while a Session task is still to do is sent back once, so the agent checks its tasks
 //! before VCX takes the session for finished (20/12: "vcx harness should never send all done when tasks are still to
-//! be done").
+//! be done"). So is one that ends on `⟶ Waiting:` while tasks beyond the one it waits on are open (28/12).
 
 use super::{Session, new_id, text};
 use serde_json::{Value, json};
 use vcx_agents::hooks::Fed;
 use vcx_model::markdown;
 
-const DONE_LINE: &str = "✓ Done:";
+/// The endings checked, each with the most open tasks it may leave: a wait is usually one open task itself.
+const ENDINGS: [(&str, usize); 2] = [("✓ Done:", 0), ("⟶ Waiting:", 1)];
 const TASKS_FENCE: &str = "```session-tasks";
 const TODO: &str = "todo";
 const REMOVED: &str = "removed";
@@ -17,25 +18,24 @@ pub(super) const CHECKED: &str = "doneChecked";
 const HOOK_EVENT: &str = "Stop";
 
 impl Session {
-    /// The check to send when the answer that just ended the turn says Done while tasks are open, once per prompt.
+    /// The check to send when the answer that just ended the turn says Done or Waiting while tasks are open, once per prompt.
     pub(super) fn done_check(&mut self) -> Option<String> {
         let answer = self.rows.last().filter(|row| row.kind == "assistant")?.items.last()?;
         let answer = self.items.get(answer).filter(|item| text(item, "type") == Some("agentMessage"))?;
-        if !text(answer, "text").unwrap_or_default().lines().any(|line| line.trim_start().starts_with(DONE_LINE)) {
-            return None;
-        }
+        let body = text(answer, "text").unwrap_or_default();
+        let (ending, allowed) = ENDINGS.into_iter().find(|(ending, _)| body.lines().any(|line| line.trim_start().starts_with(ending)))?;
         let question = self.rows.iter().rev().find(|row| row.kind == "user")?.items.first()?.clone();
         if self.items.get(&question)?.get(CHECKED) == Some(&Value::Bool(true)) {
             return None;
         }
         let open = self.open_tasks();
-        if open.is_empty() {
+        if open.len() <= allowed {
             return None;
         }
         let mut item = self.items.get(&question)?.clone();
         item.insert(CHECKED.into(), json!(true));
         self.set_item(&question, item);
-        let prompt = check_prompt(&open);
+        let prompt = check_prompt(ending, &open);
         self.pending_hooks.push(Fed { event: HOOK_EVENT.into(), tool: None, text: prompt.clone() });
         self.place_hooks();
         Some(prompt)
@@ -79,12 +79,13 @@ impl Session {
     }
 }
 
-fn check_prompt(open: &[String]) -> String {
+fn check_prompt(ending: &str, open: &[String]) -> String {
     let titles = open.iter().map(|title| format!("\"{title}\"")).collect::<Vec<_>>().join(", ");
     format!(
-        "VCX check: your answer ended on ✓ Done: while these Session tasks are still to do: {titles}. Run `vcx --tasks \
+        "VCX check: your answer ended on {ending} while these Session tasks are still to do: {titles}. Run `vcx --tasks \
          self`. Mark a task finished in this session done, and one that no longer applies removed, in a session-tasks \
-         block; start no new work for this check. Then write your answer's ending again: ✓ Done: only once no task is \
-         left to do, otherwise ⟶ Next: developing one of them (or ⟶ Waiting: when only a wait is left)."
+         block; start no new work for this check. Then write your answer's ending again, without repeating \
+         any draft block: ✓ Done: only once no task is left to do, ⟶ Waiting: only when every task left depends on that \
+         wait, otherwise ⟶ Next: developing one that can start now."
     )
 }

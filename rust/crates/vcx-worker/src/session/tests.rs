@@ -789,6 +789,21 @@ fn sends_back_once_an_answer_that_says_done_while_a_session_task_is_open() {
 }
 
 #[test]
+fn sends_back_a_waiting_answer_only_when_tasks_beyond_the_awaited_one_are_open() {
+    let checked = |tasks: &str| {
+        let mut session = opened();
+        session.begin_send("send it to Bas", &[], None, None, false).unwrap();
+        let answer = format!("```session-tasks\n[{tasks}]\n```\n\n⟶ Waiting: the send's confirmation.");
+        answered(&mut session, "a", &answer).iter().any(|effect| matches!(effect, Effect::CheckDone(_)))
+    };
+    let awaited = r#"{"id":"bas","title":"Reply Bas","status":"todo"}"#;
+    let startable = r#"{"id":"tax","title":"Add tax ID","status":"todo"}"#;
+
+    assert!(!checked(awaited));
+    assert!(checked(&format!("{awaited},{startable}")));
+}
+
+#[test]
 fn leaves_a_done_answer_alone_once_every_task_is_done_or_removed() {
     let mut session = opened();
     session.begin_send("finish it", &[], None, None, false).unwrap();

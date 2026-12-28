@@ -17,20 +17,32 @@ public enum Vocabulary {
         // A stretch that continues a sentence loses its first capital.
         (#"claude"#, "Claude"),
         (#"trade ?r[eé]publi(?:c|que)"#, "Trade Republic"),
+        (#"cloud code"#, "Claude Code"),
+        (#"(?<=l['’]application )cloud"#, "Claude"),
+        (#"(?<!open )vsx"#, "VCX"),
+        (#"n[ -]fusion"#, "Enfusion"),
+        (#"stelle?"#, "Stele"),
+        (#"queen ?4"#, "Qwen4"),
+        (#"buy the deep"#, "buy the dip"),
+        (#"marie géant"#, "Marie Jehan"),
+        (#"h ?2 ?v|h de v|[âa]ge de v"#, "HDV"),
     ].map { pattern, right in
         (try! NSRegularExpression(pattern: #"(?<![\p{L}\p{N}])(?:"# + pattern + #")(?![\p{L}\p{N}])"#, options: .caseInsensitive), right)
     }
 
-    static func corrected(_ text: String) -> String {
+    /// `text` with its misheard words replaced; `context`, what is written before it, is read and left as it is.
+    static func corrected(_ text: String, after context: String = "") -> String {
         misheard.reduce(text) { text, rule in
             let (wrong, right) = rule
-            var fixed = text
-            for match in wrong.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
-                guard let range = Range(match.range, in: text), let place = Range(match.range, in: fixed) else { continue }
-                let capital = text[range].first?.isUppercase ?? false
-                fixed.replaceSubrange(place, with: capital ? right.prefix(1).uppercased() + right.dropFirst() : right)
+            let whole = context + text
+            let place = NSRange(whole.index(whole.startIndex, offsetBy: context.count)..., in: whole)
+            var fixed = whole
+            for match in wrong.matches(in: whole, options: .withTransparentBounds, range: place).reversed() {
+                guard let range = Range(match.range, in: whole), let target = Range(match.range, in: fixed) else { continue }
+                let capital = whole[range].first?.isUppercase ?? false
+                fixed.replaceSubrange(target, with: capital ? right.prefix(1).uppercased() + right.dropFirst() : right)
             }
-            return fixed
+            return String(fixed.dropFirst(context.count))
         }
     }
 }

@@ -33,6 +33,8 @@ impl Session {
                 self.background_tasks = params.get("count").and_then(Value::as_i64).unwrap_or_default();
                 self.background_list = params.get("tasks").and_then(Value::as_array).cloned().unwrap_or_default();
             }
+            "vcx/asleep" => self.asleep = true,
+            "vcx/launch" => self.asleep = false,
             "vcx/userQueue" => self.user_queue(params),
             _ => {}
         }

@@ -182,6 +182,8 @@ impl ClaudeConnection {
         *connection.history.borrow_mut() = text("history").unwrap_or_default();
         if let Some((process, lines)) = process {
             connection.follow(process, lines);
+        } else if connection.resumed.get() {
+            connection.emit("vcx/asleep", json!({}));
         }
         Ok((connection, incoming))
     }
@@ -223,6 +225,7 @@ impl ClaudeConnection {
                 if let Some(process) = self.process.borrow_mut().take() {
                     process.close(libc::SIGTERM);
                 }
+                self.emit("vcx/asleep", json!({}));
                 return;
             }
         }

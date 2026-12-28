@@ -133,6 +133,8 @@ pub struct Session {
     pub status: String,
     pub ready: bool,
     pub busy: bool,
+    /// Its idle agent was stopped; the next prompt starts it again.
+    pub asleep: bool,
     pub needs_attention: bool,
     pub changing: bool,
     pub background_tasks: i64,

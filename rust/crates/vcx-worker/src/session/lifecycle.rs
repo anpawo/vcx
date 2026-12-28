@@ -49,6 +49,7 @@ impl Session {
         self.needs_attention = !ended;
         self.lost_connection = !ended;
         self.ready = false;
+        self.asleep = false;
         self.busy = false;
         self.background_tasks = 0;
         self.background_list.clear();
@@ -79,6 +80,7 @@ impl Session {
         self.native_history_path = thread.and_then(|thread| text(thread, "path")).map(str::to_owned);
         self.conversation_name = thread.and_then(|thread| text(thread, "name")).map(str::to_owned);
         self.turn_id = None;
+        self.asleep = false;
         self.busy = false;
         self.stop_requested = false;
         self.interrupt = Interrupt::Waiting;

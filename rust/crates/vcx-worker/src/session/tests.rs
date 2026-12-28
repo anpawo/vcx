@@ -815,3 +815,15 @@ fn leaves_a_done_answer_alone_once_every_task_is_done_or_removed() {
 
     assert!(effects.iter().all(|effect| !matches!(effect, Effect::CheckDone(_))));
 }
+
+#[test]
+fn says_the_session_is_asleep_until_its_agent_starts_again() {
+    let mut session = Session::new("/work", "/state");
+    let asleep = |session: &Session| session.metadata()["asleep"].clone();
+
+    session.event(&event(json!({"method": "vcx/asleep", "params": {}})));
+    let stopped = asleep(&session);
+    session.event(&event(json!({"method": "vcx/launch", "params": {"pid": 7}})));
+
+    assert_eq!([stopped, asleep(&session)], [json!(true), json!(false)]);
+}

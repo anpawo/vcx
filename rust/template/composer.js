@@ -15,6 +15,8 @@ import './composer/pills.js';
 
 // The one new-line shortcut the text area carries out by itself; any other is typed in for it.
 const NATIVE_NEW_LINE = 'shift+enter';
+const AWAKE_HINT = input.placeholder;
+const ASLEEP_HINT = 'sleepy...zzz';
 
 function keydown(event) {
   shared.canRestoreSelection = false;
@@ -52,6 +54,7 @@ function describe(next) {
   // Stop takes the send button's place during a turn; Return still queues the next prompt.
   $('stop').hidden = !shared.meta.busy;
   $('send').hidden = Boolean(shared.meta.busy);
+  input.placeholder = shared.meta.asleep && !shared.meta.busy ? ASLEEP_HINT : AWAKE_HINT;
   dimSend();
   // A search with no match yet has closed the list; its answer opens it again.
   if (palette.kind === 'command' || RESUME_COMMAND.test(commandAt()?.query || '')) updatePalette();

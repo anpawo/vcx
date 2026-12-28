@@ -9,7 +9,7 @@ use vcx_config::provider::Subagents;
 
 const ASKED_REQUESTS: [&str; 3] = ["item/tool/requestUserInput", "item/commandExecution/requestApproval", "item/fileChange/requestApproval"];
 const WEBSOCKET_FALLBACK: &str = "Falling back from WebSockets to HTTPS transport";
-const STATUS_EVENTS: [&str; 6] = ["vcx/model", "vcx/context", "vcx/tokens", "vcx/catalog", "vcx/backgroundTasks", "vcx/userQueue"];
+const STATUS_EVENTS: [&str; 8] = ["vcx/asleep", "vcx/launch", "vcx/model", "vcx/context", "vcx/tokens", "vcx/catalog", "vcx/backgroundTasks", "vcx/userQueue"];
 
 impl Session {
     /// Applies an agent request: a question or an approval waits for the frontend, anything else is declined.

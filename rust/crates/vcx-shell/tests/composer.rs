@@ -1296,6 +1296,18 @@ fn hides_the_placeholder_while_the_sent_message_flies(page: &Page) -> Result<(),
     check(start == json!(true), "the flying box did not start around the composer's text")
 }
 
+fn says_sleepy_in_the_empty_composer_until_the_session_works_again(page: &Page) -> Result<(), String> {
+    let hint = "document.getElementById('input').placeholder";
+    let awake = page.eval(hint)?;
+
+    page.deliver(json!({"type": "patch", "meta": {"ready": true, "asleep": true}}))?;
+    let asleep = page.eval(hint)?;
+    page.deliver(json!({"type": "patch", "meta": {"ready": true, "asleep": true, "busy": true}}))?;
+    let waking = page.eval(hint)?;
+
+    check(asleep == json!("sleepy...zzz") && waking == awake && awake != asleep, format!("awake {awake}, asleep {asleep}, waking {waking}"))
+}
+
 fn splits_resume_rows_with_no_detail_by_a_hairline(page: &Page) -> Result<(), String> {
     page.deliver(json!({"type": "patch", "meta": {"ready": true, "recent": [{"id": "a", "title": "First"}, {"id": "b", "title": "Second"}, {"id": "c", "title": "Third"}]}}))?;
 
@@ -1526,7 +1538,7 @@ fn keeps_only_copy_on_a_draft_no_channel_sends(page: &Page) -> Result<(), String
     check(shown["ticks"] == json!([]) && shown["copy"] == "Copy" && shown["editable"] == true && shown["mention"] == "", format!("{shown}"))
 }
 
-const TESTS: [(&str, Test); 76] = [
+const TESTS: [(&str, Test); 77] = [
     ("previews a draft picture on a click", previews_a_draft_picture_on_a_click),
     ("sends on Return and keeps Shift-Return as a new line", sends_on_return_and_keeps_shift_return_as_a_new_line),
     ("Option-Return does nothing in the composer", option_return_does_nothing_in_the_composer),
@@ -1591,6 +1603,7 @@ const TESTS: [(&str, Test); 76] = [
     ("tints a typed command and locks it once a space follows", tints_a_typed_command_and_locks_it_once_a_space_follows),
     ("shows the draft pictures above the composer with their numbers", shows_the_draft_pictures_above_the_composer_with_their_numbers),
     ("hides the placeholder while the sent message flies", hides_the_placeholder_while_the_sent_message_flies),
+    ("says sleepy in the empty composer until the session works again", says_sleepy_in_the_empty_composer_until_the_session_works_again),
     ("splits resume rows with no detail by a hairline", splits_resume_rows_with_no_detail_by_a_hairline),
     ("searches every saved conversation and reopens the list on the answer", searches_every_saved_conversation_and_reopens_the_list_on_the_answer),
     ("keeps the resume search open with no match and shows the prompt a row matched", keeps_the_resume_search_open_with_no_match_and_shows_the_prompt_a_row_matched),

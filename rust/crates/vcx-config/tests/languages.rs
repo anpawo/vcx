@@ -1,4 +1,5 @@
-//! VCX is Rust, and JavaScript, HTML and CSS for its page.
+//! VCX is Rust, and JavaScript, HTML and CSS for its page. Its dictation alone is Swift, as the library that runs the
+//! speech model on the Neural Engine is.
 
 use std::process::Command;
 
@@ -8,6 +9,8 @@ const CODE: [&str; 4] = ["rs", "js", "css", "html"];
 const DATA: [&str; 15] = ["md", "txt", "toml", "lock", "json", "jsonl", "csv", "plist", "strings", "icns", "png", "jpg", "gif", "svg", "gitignore"];
 /// Files allowed one by one, by their whole path.
 const FILES: [&str; 3] = [".github/workflows/release.yml", "LICENSE", "rust/template/chart/LICENSE-lightweight-charts"];
+const DICTATION: &str = "dictation/";
+const DICTATION_KINDS: [&str; 2] = ["swift", "resolved"];
 
 #[test]
 fn no_other_language_enters_the_tree() {
@@ -19,7 +22,7 @@ fn no_other_language_enters_the_tree() {
         .lines()
         .filter(|file| {
             let kind = file.rsplit_once('.').map_or("", |(_, kind)| kind);
-            !CODE.contains(&kind) && !DATA.contains(&kind) && !FILES.contains(file)
+            !CODE.contains(&kind) && !DATA.contains(&kind) && !FILES.contains(file) && !(file.starts_with(DICTATION) && DICTATION_KINDS.contains(&kind))
         })
         .collect();
 

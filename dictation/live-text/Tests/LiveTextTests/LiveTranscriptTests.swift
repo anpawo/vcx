@@ -58,10 +58,10 @@ private func hearing(_ text: String, _ confidence: Float = 0.95, each: Double = 
     var passes = 0
     let change = try await transcript.pass { _ in
         passes += 1
-        return passes < 3 ? hearing("modify the text live to take out the mother", 0.8) : hearing("Enlever les mots")
+        return passes < 3 ? hearing("modify the text live to take out the mother", 0.8) : hearing("Pour enlever les mots")
     }
 
-    #expect(change == Change(settled: "il faut modifier le texte en direct pour", live: " enlever les mots"))
+    #expect(change == Change(settled: "il faut modifier le texte en direct", live: " pour enlever les mots"))
 }
 
 @Test func `takes the surer of two passes when the first one slips`() async throws {
@@ -130,4 +130,15 @@ private func hearing(_ text: String, _ confidence: Float = 0.95, each: Double = 
 
     #expect(heard.dropping(repeated: "c'est très") == heard)
     #expect(heard.dropping(repeated: "") == heard)
+}
+
+@Test func `keeps the words heard before a later pass starts`() async throws {
+    var transcript = LiveTranscript()
+    transcript.hear(sound(2))
+    _ = try await transcript.pass { _ in hearing("pour répondre. Tu peux") }
+    let late = Hearing(text: "Tu peux insérer", confidence: 0.96, tokens: [.init(" Tu", start: 1.5, end: 1.7), .init(" peux", start: 1.7, end: 2), .init(" insérer", start: 2, end: 2.4)])
+
+    let change = try await transcript.pass { _ in late }
+
+    #expect(change.live == "pour répondre. Tu peux insérer")
 }

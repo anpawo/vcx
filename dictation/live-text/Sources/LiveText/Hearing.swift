@@ -35,6 +35,24 @@ public struct Hearing: Sendable, Equatable {
         return Hearing(text: String(left.map(\.text).joined().drop { $0 == " " }), confidence: confidence, tokens: Array(left))
     }
 
+    /// With the words of `earlier` that end before this pass starts: the model skipped them.
+    func keeping(startOf earlier: Hearing) -> Hearing {
+        guard let first = tokens.first else { return self }
+        let ends = earlier.tokens.indices.filter { $0 + 1 == earlier.tokens.count || earlier.tokens[$0 + 1].text.hasPrefix(" ") }
+        guard let end = ends.last(where: { earlier.tokens[$0].end <= first.start }) else { return self }
+        let start = earlier.tokens[...end], text = Self.spell(start), rest = Self.spell(tokens[...])
+        // The two passes do not time a word alike: the one they meet on may be in both.
+        let twice = Self.bare(text.split(separator: " ").last ?? "") == Self.bare(rest.split(separator: " ").first ?? "")
+        let kept = twice ? start[..<(start.lastIndex { $0.text.hasPrefix(" ") } ?? 0)] : start
+        guard !kept.isEmpty else { return self }
+        return Hearing(text: Self.spell(kept) + " " + rest, confidence: confidence, tokens: kept + tokens)
+    }
+
+    static func spell(_ tokens: ArraySlice<Token>) -> String {
+        let text = tokens.map(\.text).joined()
+        return String(text.drop { $0 == " " }.reversed().drop { $0 == " " }.reversed())
+    }
+
     /// A stretch cut between two close words can start a little early, on the words already written: 0 to 0.1 s in, where
     /// a word said again after them comes later.
     private static let seamSeconds = 0.15

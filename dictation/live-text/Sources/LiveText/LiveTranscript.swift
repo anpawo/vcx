@@ -15,6 +15,10 @@ public struct LiveTranscript: Sendable {
     static let confidenceLost: Float = 0.04
     /// Fewer words shown say too little: the first passes over a sentence often change most of them.
     static let wordsToJudge = 8
+    /// The last words of a pass may be cut off, or made up from half a word.
+    static let unsureWords = 2
+    /// Under this, a pass is in the wrong language: none of its words are kept.
+    static let sureConfidence: Float = 0.8
     /// Silence put before a stretch to make the model decode it afresh.
     static let leadSeconds = 0.3
     /// Of a stretch that holds only silence, what is kept for the start of the next word.
@@ -46,6 +50,7 @@ public struct LiveTranscript: Sendable {
             stretch.cut(at: from)
             heard = try await listen(stretch.samples).dropping(repeated: written)
         }
+        if shown.confidence >= Self.sureConfidence { heard = heard.keeping(startOf: shown) }
         guard !last else {
             stretch.cut(at: stretch.seconds)
             let rest = settle(heard.text, keeping: Hearing(text: "", confidence: 0))
@@ -57,7 +62,7 @@ public struct LiveTranscript: Sendable {
         }
         stretch.cut(at: cut.seconds)
         let after = heard.tokens[cut.tokens...]
-        let change = settle(after.isEmpty ? heard.text : Self.spell(heard.tokens[..<cut.tokens]), keeping: Hearing(text: Self.spell(after), confidence: heard.confidence))
+        let change = settle(after.isEmpty ? heard.text : Hearing.spell(heard.tokens[..<cut.tokens]), keeping: Hearing(text: Hearing.spell(after), confidence: heard.confidence))
         return Change(settled: settled + change.settled, live: change.live)
     }
 
@@ -77,10 +82,11 @@ public struct LiveTranscript: Sendable {
         shown.words.count >= Self.wordsToJudge && heard.confidence < shown.confidence - Self.confidenceLost && heard.agreement(with: shown) < Self.agreementNeeded
     }
 
-    /// The text shown short of its last word, which may have been cut off, and where that word starts.
+    /// The text shown short of its last words, and where these start.
     private func sureStart() -> (String, Double)? {
-        guard let word = shown.tokens.lastIndex(where: { $0.text.hasPrefix(" ") }), word > 0 else { return nil }
-        return (Self.spell(shown.tokens[..<word]), stretch.gap(before: shown.tokens[word].start))
+        let words = shown.tokens.indices.filter { shown.tokens[$0].text.hasPrefix(" ") }
+        guard let word = words.dropLast(Self.unsureWords - 1).last, word > 0 else { return nil }
+        return (Hearing.spell(shown.tokens[..<word]), stretch.gap(before: shown.tokens[word].start))
     }
 
     /// Adds `text` to what is written, joined to it as one sentence or the next one.
@@ -101,10 +107,5 @@ public struct LiveTranscript: Sendable {
     private static func continued(_ text: String) -> String {
         let word = text.prefix { $0.isLetter }
         return word == "I" || word.dropFirst().contains(where: \.isUppercase) ? text : text.prefix(1).lowercased() + text.dropFirst()
-    }
-
-    private static func spell(_ tokens: some Sequence<Hearing.Token>) -> String {
-        let text = tokens.map(\.text).joined()
-        return String(text.drop { $0 == " " }.reversed().drop { $0 == " " }.reversed())
     }
 }

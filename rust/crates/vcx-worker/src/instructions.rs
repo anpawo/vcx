@@ -5,7 +5,9 @@ use crate::providers;
 use std::path::{Component, Path, PathBuf};
 use vcx_config::Account;
 
-pub const ACCOUNT_AUTONOMY: &str = "Within the user's request, carry out authorized reads, checks and reversible steps without asking again. On the user's accounts, use the existing signed-in session or the account's normal sign-in flow. Keep credentials private. If access fails, try another authorized route and continue independent work. Ask only for the missing decision, required approval or interaction, such as a verification code entered directly in the app. Respect permission denials, account boundaries and the user's rules for sending, publishing, spending and destructive changes. Verify the result before reporting success.";
+pub const ACCOUNT_AUTONOMY: &str = "Proceed with authorized reads and reversible work within the request. Use existing sessions or normal sign-in. If access fails, try another authorized route. Respect permission denials and account boundaries. Keep credentials private and codes in the app. Ask once for a missing decision, approval or interaction. Continue independent work and verify results. Follow the user's rules for sending, publishing, spending and destructive changes.
+
+Use mktemp -d for scratch folders. Check the original command's status before relying on piped output. Commit only named paths and inspect the commit before a separate push.";
 
 /// His CLAUDE.md labels Fleet through FLEET_CONTEXT_FILE; this is what only VCX knows.
 // The chart kit is the long part: an agent with the show-data skill loads it when a reply needs it; the others keep

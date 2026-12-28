@@ -8,15 +8,14 @@ const MIN_WORDS: usize = 12;
 
 /// The note for `prompt`, or none for a short order or a command (`/name`).
 pub fn note(prompt: &str) -> Option<String> {
-    let prompt = prompt.trim();
-    if prompt.starts_with('/') || prompt.split_whitespace().count() < MIN_WORDS {
+    let prompt = prompt.split_once(MARKER).map_or(prompt, |(typed, _)| typed).trim();
+    if prompt.starts_with('/') || vcx_model::view::is_agent_message(prompt) || prompt.split_whitespace().count() < MIN_WORDS {
         return None;
     }
     Some(format!(
-        "{MARKER} If you are not fully sure what this request asks (even 90% sure), or it could lead to more than one \
-         outcome, do not act yet: say it back to him in your own words, in French with the English technical keywords \
-         kept, and end on one question asking him to confirm. Act at once when the request is explicit, or when it \
-         confirms a restatement you just gave."
+        "{MARKER} Act on clear or confirmed requests. Choose routine implementation details yourself. \
+         If the intended outcome is unclear even at 90% confidence, restate it in French with English technical \
+         keywords and ask one question before acting on the ambiguous part. Continue independent work."
     ))
 }
 
@@ -37,6 +36,15 @@ mod tests {
     fn leaves_a_short_explicit_order_as_typed() {
         assert_eq!(note("look at this image"), None);
         assert_eq!(note("vas-y, c'est parfait"), None);
+    }
+
+    #[test]
+    fn a_relay_or_a_note_after_a_short_confirmation_needs_no_restatement() {
+        let relay = r#"codex from [Another window]: "I have finished reviewing the changes and found no further issues to report.""#;
+        let answer = format!("oui\n{MARKER} this answers the Next shown about changing several files in the project");
+
+        assert_eq!(note(relay), None);
+        assert_eq!(note(&answer), None);
     }
 
     #[test]

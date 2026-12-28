@@ -275,6 +275,10 @@ struct AgentMessage<'a> {
     body: &'a str,
 }
 
+pub fn is_agent_message(text: &str) -> bool {
+    agent_message(text).is_some()
+}
+
 /// Another window's agent wrote it, shaped `claude from [<window name>]: "<text>"`, as `AgentMessages.parse` reads it.
 fn agent_message(text: &str) -> Option<AgentMessage<'_>> {
     let (provider, rest) = text.split_once(" from [")?;

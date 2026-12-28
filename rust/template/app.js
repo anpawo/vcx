@@ -10,6 +10,7 @@ import { liftPinned, toggleQuestion } from './app/pinned.js';
 import { closePreview, hideImageHover, hoveredImage, preview } from './app/pictures.js';
 import { drift, glideToEnd, reachedEnd, toEnd, toRise } from './app/scroll.js';
 import { data, drawnFrom, live, rows, sectionNodes, shared, turnRows } from './app/state.js';
+import { sayBand, speechOver } from './app/speech.js';
 import { reopenDetails } from './app/counts.js';
 import { detailsShown } from './app/turn-details.js';
 import { chatSession, openChat } from './chrome/linked-chat.js';
@@ -111,6 +112,7 @@ function reveal(id) {
 
 // Applied at once, with no requestAnimationFrame: a window that is hidden or covered gets no frames.
 function receive(message) {
+  if (message.type === 'speech') return speechOver(message);
   if (message.type === 'tasks') showSessionLinks((message.entries || []).filter(entry => !entry.elsewhere));
   // A draft saved as he types comes back as a patch with no rows: it must not pull a reader near the end down to it.
   const redraws = message.type === 'full' || Boolean(message.rows || message.order);
@@ -174,6 +176,7 @@ document.addEventListener('click', event => {
   const copy = head && head.querySelector('button.copy');
   const picture = event.target.closest('button.picture[data-src]');
   const shown = event.target.closest('.prose img[src^="vcx://image/"]');
+  const band = event.target.closest('.prose p.answer');
   const question = event.target.closest('.row.heading.stuck .bubble, .bubble.long');
   if (link) {
     event.preventDefault();
@@ -190,6 +193,8 @@ document.addEventListener('click', event => {
     toggleQuestion(question);
   } else if (question && !event.target.closest('.paste-attachment') && !String(getSelection())) {
     toggleQuestion(question);
+  } else if (band && !String(getSelection())) {
+    sayBand(band);
   } else if (event.target.closest('#preview')) {
     closePreview();
   } else if (event.target.closest('#latest')) {

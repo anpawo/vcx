@@ -70,6 +70,17 @@ impl App {
                 let (proxy, growth) = (self.proxy.clone(), self.growth.clone());
                 thread::spawn(move || drop(proxy.send_event(AppEvent::Machine(key, machine::message(open, &growth)))));
             }
+            Note::Speak { id, text } => {
+                if let Some(speech) = &self.speech {
+                    text.map_or_else(|| speech.hush(key), |text| speech.say(key, id, text));
+                }
+            }
+            // He has answered: the question needs no more saying.
+            Note::Sent => {
+                if let Some(speech) = &self.speech {
+                    speech.hush(key);
+                }
+            }
             Note::ClearBackground => self.clear_background(),
             Note::LinkedAnswer { session, params } => {
                 let host = win.session_id.clone();
@@ -83,7 +94,7 @@ impl App {
                 let host = win.session_id.clone();
                 self.send_linked(&host, &session, text);
             }
-            Note::WorkerGone | Note::Settled(_) | Note::Sent | Note::Edited | Note::Reloading | Note::Local(_) | Note::Reopen { .. } | Note::Peer(_) | Note::Ended(_) => {}
+            Note::WorkerGone | Note::Settled(_) | Note::Edited | Note::Reloading | Note::Local(_) | Note::Reopen { .. } | Note::Peer(_) | Note::Ended(_) => {}
         }
     }
 
@@ -119,10 +130,9 @@ impl App {
             let _ = self.close_window(key);
             return;
         }
-        // The task bar's colour and the voice follow the state at once, not at the next task-file tick.
+        // The task bar's colour follows the state at once, not at the next task-file tick.
         if state_changed {
             self.show_tasks();
-            self.read_next_steps();
         }
         if let Some(host) = host {
             self.show_agent_counts(&host);

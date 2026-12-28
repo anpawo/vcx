@@ -54,6 +54,8 @@ pub enum FromPage {
     Copy { text: String },
     /// The previewed picture, by the file its `vcx://image/` address was given for.
     CopyImage { path: PathBuf },
+    /// A click on an answer band: its words to read aloud, or none to stop. The page's `id` names it in the answer.
+    Speak { id: u64, text: Option<String> },
     /// The composer's own requests (`draft`, `files`, `image`, `sendNow`), the whole message.
     Composer(Value),
     /// The todo button's `todos` and `todoAdd` (`todos.rs`), the whole message.
@@ -126,6 +128,7 @@ pub fn parse(body: &str) -> Option<FromPage> {
         "linkedSend" => Some(FromPage::LinkedSend { session: text("session")?, text: text("text").filter(|text| !text.trim().is_empty())? }),
         "clearBackground" => Some(FromPage::ClearBackground),
         "copy" => Some(FromPage::Copy { text: text("text")? }),
+        "speak" => Some(FromPage::Speak { id: number("id")?, text: text("text") }),
         "copyImage" => Some(FromPage::CopyImage { path: vcx_model::assets::image_path(text("src")?.strip_prefix(IMAGE_ORIGIN)?)? }),
         "draft" | "files" | "image" | "sendNow" | "unsend" | "dropped" | "run" | "runInput" | "runStop" | "draftState" | "draftResolve" | "draftSend" | "dictateStart" | "dictateCut" | "dictateStop" => Some(FromPage::Composer(message)),
         "todos" | "todoAdd" => Some(FromPage::Todos(message)),
@@ -338,6 +341,7 @@ mod tests {
         let bodies = [
             r#"{"type":"ready","contract":1}"#, r#"{"type":"send","text":"hi"}"#, r#"{"type":"stop"}"#, r#"{"type":"stop","source":"Escape"}"#, r#"{"type":"rendered","serial":7}"#, r#"{"type":"restyled","version":2}"#,
             r#"{"type":"open","href":"https://example.com"}"#, r#"{"type":"answer","rpcID":7,"method":"item/tool/requestUserInput","result":{"answers":{}}}"#, r#"{"type":"copy","text":"ls"}"#,
+            r#"{"type":"speak","id":3,"text":"Ship it?"}"#, r#"{"type":"speak","id":3}"#,
         ];
 
         let parsed: Vec<FromPage> = bodies.iter().filter_map(|body| parse(body)).collect();
@@ -352,6 +356,8 @@ mod tests {
             FromPage::Open { href: "https://example.com".into() },
             FromPage::Answer { session: None, params: json!({"rpcID": 7, "method": "item/tool/requestUserInput", "result": {"answers": {}}}) },
             FromPage::Copy { text: "ls".into() },
+            FromPage::Speak { id: 3, text: Some("Ship it?".into()) },
+            FromPage::Speak { id: 3, text: None },
         ];
         assert_eq!(parsed, expected);
     }

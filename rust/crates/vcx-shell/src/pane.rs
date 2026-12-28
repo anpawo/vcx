@@ -84,6 +84,8 @@ pub enum Note {
     /// The popup of a linked session's chat opened or shut.
     LinkedChat { session: String, open: bool },
     LinkedSend { session: String, text: String },
+    /// An answer band clicked: read it aloud, or stop with no text.
+    Speak { id: u64, text: Option<String> },
     /// The background list's Clear button.
     ClearBackground,
     Closed(String),
@@ -386,6 +388,7 @@ impl Pane {
             FromPage::Reopen { session, cwd } => vec![Note::Reopen { session, cwd }],
             FromPage::ChooseDirectory => vec![Note::ChooseDirectory],
             FromPage::DragWindow => vec![Note::DragWindow],
+            FromPage::Speak { id, text } => vec![Note::Speak { id, text }],
             FromPage::Quota => vec![Note::Quota],
             FromPage::Machine { open } => vec![Note::Machine { open }],
             FromPage::Settings => vec![Note::Settings],

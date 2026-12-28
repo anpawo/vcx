@@ -67,23 +67,6 @@ pub fn ending(markdown: &str) -> Option<&'static str> {
     ANSWER_LINES.iter().find(|(prefix, _)| last.starts_with(prefix)).map(|(_, class)| *class).filter(|class| *class != "short")
 }
 
-/// The question a reply ends on as it is said aloud: no label, a link by its name, and no bare address.
-pub fn spoken_question(markdown: &str) -> Option<String> {
-    let last = last_line(markdown).filter(|_| ending(markdown) == Some("next"))?;
-    let mut said = String::new();
-    for event in Parser::new_ext(last, Options::ENABLE_STRIKETHROUGH) {
-        match event {
-            Event::Text(text) | Event::Code(text) => said.push_str(&text),
-            Event::SoftBreak | Event::HardBreak => said.push(' '),
-            _ => {}
-        }
-    }
-    let label = ANSWER_LINES.iter().find(|(_, class)| *class == "next").map_or("", |(prefix, _)| prefix);
-    let said = said.strip_prefix(label).unwrap_or(&said);
-    let words: Vec<&str> = said.split_whitespace().filter(|word| !BARE_SCHEMES.iter().any(|scheme| word.contains(scheme))).collect();
-    (!words.is_empty()).then(|| words.join(" "))
-}
-
 fn render(markdown: &str, mut tasks: Option<&mut Option<Vec<Value>>>) -> String {
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let mut parser = Parser::new_ext(markdown, options).into_offset_iter();
@@ -660,13 +643,5 @@ mod tests {
         assert!(html.contains("<a href=\"https://named.link\">named</a>") && html.contains("<a href=\"https://angle.link\">https://angle.link</a>"), "{html}");
         assert!(html.contains("xhttps://glued.no") && !html.contains("href=\"https://glued.no"), "{html}");
         assert!(html.contains("<p class=\"answer done\"><a href=\"https://done.link/a?b=1&amp;c=2\">https://done.link/a?b=1&amp;c=2</a></p>"), "{html}");
-    }
-
-    #[test]
-    fn says_the_next_question_without_its_label_marks_or_addresses() {
-        let asked = "⟶ Fait.\n\n⟶ Next: je lance `cargo test` sur **le MSI**, puis [la PR](https://a.b/1) https://c.d/2 ?\n";
-
-        assert_eq!(spoken_question(asked).as_deref(), Some("je lance cargo test sur le MSI, puis la PR ?"));
-        assert_eq!([spoken_question("⟶ Fait."), spoken_question("✓ Done: tout.")], [None, None]);
     }
 }

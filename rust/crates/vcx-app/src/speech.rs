@@ -1,174 +1,135 @@
-//! Reads aloud the question a reply ends on, with the voice his PC generates (`voice` in mr-linux-pc). One thread speaks for
-//! every window, so two sessions never talk over each other. It waits while a microphone listens (dictation, a call) and
-//! falls silent when one starts. With the PC off, or its card taken by a job, nothing is said.
+//! Reads aloud the answer band he clicks, with the voice his PC generates (`voice` in mr-linux-pc). One thread speaks for
+//! every window, so a click anywhere replaces what is being said. It falls silent when a microphone starts listening
+//! (dictation, a call). The page hears `speech {id}` once its band is over, whatever ended it.
 
 mod microphone;
 mod player;
 
-use crate::idle;
 use player::Player;
-use std::collections::{HashMap, VecDeque};
+use serde_json::{Value, json};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use vcx_agents::http;
+use vcx_shell::problem::Problem;
 
 const VOICE: &str = "http://mr-msi:8092/say";
 const PROXY: &str = "socks5h://127.0.0.1:1056";
-/// A question older than this, kept waiting by a call or by the others, is no longer said.
-const STALE_AFTER: Duration = Duration::from_secs(5 * 60);
-/// Away from the Mac this long, he may be asleep.
-const AWAY_AFTER: Duration = Duration::from_secs(30 * 60);
-const MICROPHONE_POLL: Duration = Duration::from_millis(500);
-/// The PC sends the first sound in under a second; past this, the rest is given up.
+/// The PC sends the first sound in about a second; past this, the rest is given up.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(20);
+/// How soon a second click is noticed while the PC has not answered yet.
+const HUSH_POLL: Duration = Duration::from_millis(50);
+const FAILED: &str = "Could not read it aloud";
 
-/// A window's latest reply, as `follow` compares it with the one before.
-pub struct Reply<'a> {
-    pub session: &'a str,
-    pub finished: bool,
-    pub question: Option<&'a str>,
-    /// The task to name first, for a window he is not looking at.
-    pub from: Option<String>,
-}
-
+#[derive(Clone, Debug, PartialEq)]
 struct Line {
-    session: String,
+    window: u64,
+    /// The page's own number for this click.
+    id: u64,
     text: String,
-    since: Instant,
-}
-
-#[derive(Default)]
-struct Queue {
-    lines: VecDeque<Line>,
-    /// The session being read aloud; taken away to silence it.
-    speaking: Option<String>,
 }
 
 #[derive(Default)]
 struct Shared {
-    queue: Mutex<Queue>,
+    /// What he wants to hear; taken away, or replaced, to silence it.
+    wanted: Mutex<Option<Line>>,
     news: Condvar,
 }
 
 impl Shared {
-    fn queue(&self) -> MutexGuard<'_, Queue> {
-        self.queue.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    fn wanted(&self) -> MutexGuard<'_, Option<Line>> {
+        self.wanted.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn wants(&self, line: &Line) -> bool {
+        self.wanted().as_ref() == Some(line)
+    }
+
+    fn next(&self) -> Line {
+        let mut wanted = self.wanted();
+        loop {
+            if let Some(line) = &*wanted {
+                return line.clone();
+            }
+            wanted = self.news.wait(wanted).unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+    }
+
+    fn over(&self, line: &Line) {
+        self.wanted().take_if(|wanted| wanted == line);
     }
 }
 
+#[derive(Default)]
 pub struct Speech {
-    on: bool,
-    /// Whether each session's last reply was finished when last seen.
-    seen: HashMap<String, bool>,
     shared: Arc<Shared>,
 }
 
 impl Speech {
-    pub fn start(on: bool) -> Self {
-        let speech = Self::silent(on);
+    /// `tell` hands a message to a window's page.
+    pub fn start(tell: impl Fn(u64, Value) + Send + 'static) -> Self {
+        let speech = Self::default();
         let shared = speech.shared.clone();
-        thread::spawn(move || speak_in_turn(&shared));
+        thread::spawn(move || {
+            let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
+            loop {
+                let line = shared.next();
+                let said = say(&runtime, &shared, &line);
+                shared.over(&line);
+                tell(line.window, json!({"type": "speech", "id": line.id}));
+                if let Err(problem) = said {
+                    tell(line.window, Problem::new(FAILED, problem).notice());
+                }
+            }
+        });
         speech
     }
 
-    fn silent(on: bool) -> Self {
-        Self { on, seen: HashMap::new(), shared: Arc::default() }
+    pub fn say(&self, window: u64, id: u64, text: String) {
+        *self.shared.wanted() = Some(Line { window, id, text });
+        self.shared.news.notify_one();
     }
 
-    pub fn on(&self) -> bool {
-        self.on
-    }
-
-    pub fn turn(&mut self, on: bool) {
-        self.on = on;
-        if !on {
-            *self.shared.queue() = Queue::default();
-        }
-    }
-
-    /// Says the question of each reply that just finished. One already there when its window opened (a launch, an update)
-    /// is no news, and a session he has answered, or whose window is gone, falls silent.
-    pub fn follow<'a>(&mut self, replies: impl IntoIterator<Item = Reply<'a>>) {
-        let mut seen = HashMap::new();
-        let mut queue = self.shared.queue();
-        for reply in replies {
-            let was = self.seen.get(reply.session).copied();
-            seen.insert(reply.session.to_owned(), reply.finished);
-            if !reply.finished {
-                queue.silence(reply.session);
-            } else if was == Some(false) && self.on && let Some(question) = reply.question {
-                let text = reply.from.filter(|from| !from.is_empty()).map_or_else(|| question.to_owned(), |from| format!("{from} : {question}"));
-                queue.lines.push_back(Line { session: reply.session.to_owned(), text, since: Instant::now() });
-                self.shared.news.notify_one();
-            }
-        }
-        for gone in self.seen.keys().filter(|session| !seen.contains_key(*session)) {
-            queue.silence(gone);
-        }
-        drop(queue);
-        self.seen = seen;
+    /// Silences what this window asked for, never another window's.
+    pub fn hush(&self, window: u64) {
+        self.shared.wanted().take_if(|line| line.window == window);
     }
 }
 
-impl Queue {
-    fn silence(&mut self, session: &str) {
-        self.lines.retain(|line| line.session != session);
-        if self.speaking.as_deref() == Some(session) {
-            self.speaking = None;
-        }
-    }
-}
-
-fn speak_in_turn(shared: &Shared) {
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
-    loop {
-        let line = next(shared, microphone::listening);
-        if idle::since_last_input() > AWAY_AFTER {
-            continue;
-        }
-        let wanted = || shared.queue().speaking.is_some() && !microphone::listening();
-        let mut player = None;
-        let heard = runtime.block_on(fetch(VOICE, PROXY, &line.text, |sound| {
+/// Says `line` whole, or until it is no longer wanted.
+fn say(runtime: &tokio::runtime::Runtime, shared: &Shared, line: &Line) -> Result<(), String> {
+    // A microphone already on when he clicked does not silence what he asked for.
+    let in_call = microphone::listening();
+    let wanted = || shared.wants(line) && (in_call || !microphone::listening());
+    let mut player = None;
+    let heard = runtime.block_on(async {
+        let sound = fetch(VOICE, PROXY, &line.text, |sound| {
             if player.is_none() {
                 player = Some(Player::open(player::FULL_VOLUME)?);
             }
-            match &mut player {
-                Some(player) if wanted() => player.play(sound),
-                _ => Err(String::new()),
+            player.as_mut().map_or(Ok(()), |player| player.play(sound))
+        });
+        let hushed = async {
+            while wanted() {
+                tokio::time::sleep(HUSH_POLL).await;
             }
-        }));
-        if let Some(player) = player {
-            player.finish(wanted);
+        };
+        tokio::select! {
+            heard = sound => heard,
+            () = hushed => Ok(()),
         }
-        shared.queue().speaking = None;
-        if let Err(problem) = heard && !problem.is_empty() {
-            eprintln!("vcx-rust: not read aloud: {problem}");
-        }
+    });
+    if let Some(player) = player {
+        player.finish(wanted);
     }
-}
-
-/// Waits for a line to say, and for the microphone to be free.
-fn next(shared: &Shared, listening: impl Fn() -> bool) -> Line {
-    let mut queue = shared.queue();
-    loop {
-        queue.lines.retain(|line| line.since.elapsed() < STALE_AFTER);
-        if queue.lines.is_empty() {
-            queue = shared.news.wait(queue).unwrap_or_else(std::sync::PoisonError::into_inner);
-        } else if listening() {
-            queue = shared.news.wait_timeout(queue, MICROPHONE_POLL).unwrap_or_else(std::sync::PoisonError::into_inner).0;
-        } else if let Some(line) = queue.lines.pop_front() {
-            queue.speaking = Some(line.session.clone());
-            return line;
-        }
-    }
+    heard
 }
 
 /// Hands `play` the sound as it arrives, until it refuses some.
 async fn fetch(url: &str, proxy: &str, text: &str, mut play: impl FnMut(&[u8]) -> Result<(), String>) -> Result<(), String> {
     let endpoint = http::endpoint(url)?;
     let proxy = http::proxy(proxy).map_err(|_| "The voice's proxy is not valid.")?;
-    let body = serde_json::json!({"text": text}).to_string();
+    let body = json!({"text": text}).to_string();
     let late = |_| "The PC's voice did not answer.".to_owned();
     let mut answer = tokio::time::timeout(ANSWER_TIMEOUT, http::post_json(&endpoint, proxy.as_ref(), body.as_bytes())).await.map_err(late)?.map_err(|error| error.to_string())?;
     if answer.status != 200 {
@@ -185,68 +146,26 @@ mod tests {
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpListener;
+    use std::time::Instant;
 
-    fn reply(finished: bool, question: Option<&str>) -> Reply<'_> {
-        Reply { session: "A", finished, question, from: None }
-    }
-
-    fn waiting(speech: &Speech) -> Vec<String> {
-        speech.shared.queue().lines.iter().map(|line| line.text.clone()).collect()
+    fn wanted(speech: &Speech) -> Option<(u64, u64)> {
+        speech.shared.wanted().as_ref().map(|line| (line.window, line.id))
     }
 
     #[test]
-    fn says_a_question_once_when_its_reply_finishes_and_never_one_already_there() {
-        let mut speech = Speech::silent(true);
+    fn a_click_replaces_what_is_said_and_only_its_own_window_silences_it() {
+        let speech = Speech::default();
 
-        speech.follow([reply(true, Some("Old?"))]);
-        let at_opening = waiting(&speech);
-        speech.follow([reply(false, None)]);
-        speech.follow([reply(true, Some("Ship it?"))]);
-        speech.follow([reply(true, Some("Ship it?"))]);
+        speech.say(1, 1, "Ship it?".into());
+        let first = speech.shared.next();
+        speech.say(2, 1, "Merge it?".into());
+        let replaced = !speech.shared.wants(&first);
+        speech.shared.over(&first);
+        speech.hush(1);
+        let kept = wanted(&speech);
+        speech.hush(2);
 
-        assert_eq!((at_opening, waiting(&speech)), (Vec::new(), vec!["Ship it?".to_owned()]));
-    }
-
-    #[test]
-    fn names_the_task_of_a_window_he_is_not_in() {
-        let mut speech = Speech::silent(true);
-
-        speech.follow([reply(false, None)]);
-        speech.follow([Reply { from: Some("Fix login".into()), ..reply(true, Some("Je push ?")) }]);
-
-        assert_eq!(waiting(&speech), ["Fix login : Je push ?"]);
-    }
-
-    #[test]
-    fn falls_silent_once_he_answers_closes_the_window_or_turns_it_off() {
-        let asked = || {
-            let mut speech = Speech::silent(true);
-            speech.follow([reply(false, None)]);
-            speech.follow([reply(true, Some("Ship it?"))]);
-            speech.shared.queue().speaking = Some("A".into());
-            speech
-        };
-        let (mut answered, mut closed, mut off) = (asked(), asked(), asked());
-
-        answered.follow([reply(false, None)]);
-        closed.follow([]);
-        off.turn(false);
-
-        for speech in [answered, closed, off] {
-            assert!(waiting(&speech).is_empty() && speech.shared.queue().speaking.is_none());
-        }
-    }
-
-    #[test]
-    fn waits_for_the_microphone_to_be_free() {
-        let mut speech = Speech::silent(true);
-        speech.follow([reply(false, None)]);
-        speech.follow([reply(true, Some("Ship it?"))]);
-        let polls = std::cell::Cell::new(0);
-
-        let line = next(&speech.shared, || { polls.set(polls.get() + 1); polls.get() < 3 });
-
-        assert_eq!((line.text.as_str(), polls.get()), ("Ship it?", 3));
+        assert_eq!((replaced, kept, wanted(&speech)), (true, Some((2, 1)), None));
     }
 
     #[test]

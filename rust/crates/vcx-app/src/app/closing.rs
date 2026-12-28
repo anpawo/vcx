@@ -122,6 +122,9 @@ impl App {
 
     /// A window gone from the list, the report, Fleet, the saved windows and the other windows' task bars.
     pub(super) fn forget(&mut self, key: u64) {
+        if let Some(speech) = &self.speech {
+            speech.hush(key);
+        }
         if let Some(report) = &mut self.report {
             report.waiting.remove(&key);
         }

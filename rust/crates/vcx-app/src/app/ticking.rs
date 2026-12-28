@@ -2,7 +2,7 @@
 
 use super::{App, AppEvent};
 use crate::machine::growth;
-use crate::{awake, banner, desktops, dock, hold, menus, progress, relaunch, scroll, speech, tasks, update};
+use crate::{awake, banner, desktops, dock, hold, progress, relaunch, scroll, tasks, update};
 use serde_json::json;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -79,31 +79,6 @@ impl App {
             banner::show(&win.session_id, &tasks::project_name(&win.cwd), &win.summary.as_ref().map(tasks::name).unwrap_or_default());
         }
         self.show_background_banners(&news.asking);
-        self.read_next_steps();
-    }
-
-    /// Reads aloud the question a reply just ended on; one from a window he is not in says its task first.
-    pub(super) fn read_next_steps(&mut self) {
-        let Some(speech) = &mut self.speech else { return };
-        let replies = self.windows.values().filter_map(|win| {
-            let summary = win.summary.as_ref()?;
-            let latest = summary.latest.as_ref()?;
-            let from = (!win.window.is_focused()).then(|| tasks::name(summary));
-            Some(speech::Reply { session: &win.session_id, finished: !matches!(summary.state, "working" | "waiting"), question: latest.spoken.as_deref(), from })
-        });
-        speech.follow(replies);
-    }
-
-    pub(super) fn toggle_reading(&mut self) {
-        let Some(speech) = &mut self.speech else { return };
-        let on = !speech.on();
-        speech.turn(on);
-        if let Err(problem) = self.homes.shared_settings().update(|settings| settings.set_speaks_next(on)) {
-            eprintln!("vcx-rust: {problem}");
-        }
-        if let Some(mtm) = objc2_foundation::MainThreadMarker::new() {
-            menus::show_reading(mtm, on);
-        }
     }
 
     /// Reads what each window's agent waits on ($VCX_PROGRESS_FILE) and gives the page the line that changed.

@@ -19,7 +19,7 @@ objc2-foundation = { workspace = true, features = ["NSArray", "NSBundle", "NSDic
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 serde_json.workspace = true
 tao.workspace = true
-tokio = { version = "1", features = ["rt", "time"] }
+tokio = { version = "1", features = ["macros", "rt", "time"] }
 uuid.workspace = true
 vcx-agents = { path = "../vcx-agents" }
 vcx-cli = { path = "../vcx-cli" }

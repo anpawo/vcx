@@ -142,3 +142,35 @@ private func hearing(_ text: String, _ confidence: Float = 0.95, each: Double = 
 
     #expect(change.live == "pour répondre. Tu peux insérer")
 }
+
+private let whispered = sound(1) + sound(0.5).map { $0 / 100 } + sound(1)
+
+/// What the model hears of `whispered`: `raised` once its whisper is made louder.
+private func hearing(_ plain: Hearing, raised: Hearing) -> ([Float]) -> Hearing {
+    { $0 == whispered ? plain : raised }
+}
+
+private let skipped = Hearing(text: "répondre. Tu peux", confidence: 0.96, tokens: [.init(" répondre.", start: 0, end: 1), .init(" Tu", start: 1.35, end: 1.6), .init(" peux", start: 1.6, end: 2)])
+
+@Test func `adds the words whispered between two loud ones`() async throws {
+    var transcript = LiveTranscript()
+    transcript.hear(whispered)
+    let raised = Hearing(text: "", confidence: 0.9, tokens: [
+        .init(" répondre.", start: 0, end: 1), .init(" Est", start: 1.05, end: 1.1), .init("-ce", start: 1.1, end: 1.2),
+        .init(" que", start: 1.2, end: 1.4), .init(" tu", start: 1.5, end: 1.6), .init(" pourrais", start: 1.6, end: 2),
+    ])
+
+    let change = try await transcript.pass(listen: hearing(skipped, raised: raised))
+
+    #expect(change.live == "répondre. Est-ce que tu peux")
+}
+
+@Test func `ignores another reading of the words around a whisper`() async throws {
+    var transcript = LiveTranscript()
+    transcript.hear(whispered)
+    let raised = Hearing(text: "", confidence: 0.99, tokens: [.init(" respond.", start: 0, end: 1), .init(" Can", start: 1.1, end: 1.3), .init(" tu", start: 1.5, end: 1.6)])
+
+    let change = try await transcript.pass(listen: hearing(skipped, raised: raised))
+
+    #expect(change.live == "répondre. Tu peux")
+}

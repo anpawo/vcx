@@ -22,6 +22,11 @@ public struct Stretch: Sendable {
     static let silenceShare: Float = 0.12
     /// Room noise alone, whatever the stretch's own level.
     static let silenceFloor: Float = 0.0015
+    /// A whispered "est-ce que" was at 0.01 of the loud parts, 0.15 s of it above room noise within 0.5 s.
+    static let whisperShare: Float = 0.03
+    static let whisperSeconds = 0.25
+    static let voicedSeconds = 0.1
+    static let whisperGain: Float = 16
 
     public private(set) var samples: [Float] = []
 
@@ -86,6 +91,33 @@ public struct Stretch: Sendable {
         Self.quietest(levels(), from: max(0, time - Self.marginSeconds * 3), to: time) ?? time
     }
 
+    /// Where something is said far lower than the rest: a few words whispered before a loud one.
+    func whispers() -> [Range<Double>] {
+        let levels = levels(), quiet = Self.loudness(of: levels) * Self.whisperShare
+        var found: [Range<Double>] = [], start = 0
+        for (at, level) in levels.enumerated() where level >= quiet {
+            let run = levels[start..<at], voiced = run.count { $0 > Self.silenceFloor }
+            if Double(run.count) * Self.blockSeconds >= Self.whisperSeconds, Double(voiced) * Self.blockSeconds >= Self.voicedSeconds {
+                found.append(Double(start) * Self.blockSeconds..<Double(at) * Self.blockSeconds)
+            }
+            start = at + 1
+        }
+        return found
+    }
+
+    /// The samples with `whispers` raised to where the model hears them.
+    func raising(_ whispers: [Range<Double>]) -> [Float] {
+        var raised = samples
+        for whisper in whispers {
+            for at in Int(whisper.lowerBound * Double(Self.sampleRate))..<min(samples.count, Int(whisper.upperBound * Double(Self.sampleRate))) {
+                raised[at] = max(-1, min(1, samples[at] * Self.whisperGain))
+            }
+        }
+        return raised
+    }
+
+    private static func loudness(of levels: [Float]) -> Float { levels.sorted()[safe: Int(Double(levels.count) * 0.9)] ?? 0 }
+
     private func levels() -> [Float] {
         let size = Int(Self.blockSeconds * Double(Self.sampleRate))
         return stride(from: 0, to: samples.count, by: size).map { start in
@@ -95,8 +127,7 @@ public struct Stretch: Sendable {
     }
 
     private static func silences(in levels: [Float]) -> [Range<Double>] {
-        let loud = levels.sorted()[safe: Int(Double(levels.count) * 0.9)] ?? 0
-        let threshold = max(silenceFloor, loud * silenceShare)
+        let threshold = max(silenceFloor, loudness(of: levels) * silenceShare)
         var found: [Range<Double>] = [], start: Int?
         for (at, level) in (levels + [.infinity]).enumerated() {
             if level < threshold {

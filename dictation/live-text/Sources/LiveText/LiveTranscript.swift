@@ -50,6 +50,8 @@ public struct LiveTranscript: Sendable {
             stretch.cut(at: from)
             heard = try await listen(stretch.samples).dropping(repeated: written)
         }
+        let whispers = stretch.whispers()
+        if !whispers.isEmpty { heard = heard.adding(whispered: try await listen(stretch.raising(whispers)), in: whispers) }
         if shown.confidence >= Self.sureConfidence { heard = heard.keeping(startOf: shown) }
         guard !last else {
             stretch.cut(at: stretch.seconds)

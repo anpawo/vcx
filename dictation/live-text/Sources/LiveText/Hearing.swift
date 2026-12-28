@@ -26,12 +26,11 @@ public struct Hearing: Sendable, Equatable {
     /// Without the first words that only repeat the end of `written`, when they are heard from the very start.
     func dropping(repeated written: String) -> Hearing {
         guard let first = tokens.first, first.start < Self.seamSeconds else { return self }
-        let starts = tokens.indices.filter { $0 == 0 || tokens[$0].text.hasPrefix(" ") } + [tokens.count]
-        let heard = zip(starts, starts.dropFirst()).map { Self.bare(tokens[$0..<$1].map(\.text).joined()) }
+        let ranges = wordRanges, heard = ranges.map { Self.bare(tokens[$0].map(\.text).joined()) }
         let before = written.split(separator: " ").suffix(Self.seamWords).map(Self.bare)
         let most = min(before.count, heard.count)
         guard let repeated = (0..<most).map({ most - $0 }).first(where: { before.suffix($0) == heard.prefix($0) }) else { return self }
-        let left = tokens[starts[repeated]...]
+        let left = tokens[(ranges[repeated - 1].upperBound)...]
         return Hearing(text: String(left.map(\.text).joined().drop { $0 == " " }), confidence: confidence, tokens: Array(left))
     }
 
@@ -48,6 +47,39 @@ public struct Hearing: Sendable, Equatable {
         return Hearing(text: Self.spell(kept) + " " + rest, confidence: confidence, tokens: kept + tokens)
     }
 
+    /// With the words only `raised` has, a hearing of the same audio with its `whispers` made louder: a few words there,
+    /// between two that follow each other here, or before the first one.
+    func adding(whispered raised: Hearing, in whispers: [Range<Double>]) -> Hearing {
+        let here = wordRanges, there = raised.wordRanges
+        let word = { (hearing: Hearing, range: Range<Int>) in Self.bare(hearing.tokens[range].map(\.text).joined()) }
+        let whispered = { (at: Int) in
+            let start = raised.tokens[there[at].lowerBound].start
+            return whispers.contains { $0.lowerBound - Self.whisperMargin <= start && start <= $0.upperBound }
+        }
+        var tokens = tokens
+        for next in here.indices.reversed() {
+            for found in there.indices where word(raised, there[found]) == word(self, here[next]) && abs(raised.tokens[there[found].lowerBound].start - self.tokens[here[next].lowerBound].start) <= Self.sameWordSeconds {
+                let added = (0..<found).reversed().prefix { whispered($0) && (next == 0 || word(raised, there[$0]) != word(self, here[next - 1])) }
+                guard let first = added.last, added.count <= Self.whisperedWords else { continue }
+                if next == 0 {
+                    guard first == 0 else { continue }
+                    tokens.replaceSubrange(here[0], with: raised.tokens[..<there[found].upperBound])
+                } else {
+                    guard first > 0, word(raised, there[first - 1]) == word(self, here[next - 1]) else { continue }
+                    tokens.replaceSubrange(here[next - 1].lowerBound..<here[next].upperBound, with: raised.tokens[there[first - 1].lowerBound..<there[found].upperBound])
+                }
+                return Hearing(text: Self.spell(tokens[...]), confidence: confidence, tokens: tokens)
+            }
+        }
+        return self
+    }
+
+    /// The tokens of each word, its punctuation with it.
+    private var wordRanges: [Range<Int>] {
+        let starts = tokens.indices.filter { $0 == 0 || tokens[$0].text.hasPrefix(" ") } + [tokens.count]
+        return zip(starts, starts.dropFirst()).map { $0..<$1 }
+    }
+
     static func spell(_ tokens: ArraySlice<Token>) -> String {
         let text = tokens.map(\.text).joined()
         return String(text.drop { $0 == " " }.reversed().drop { $0 == " " }.reversed())
@@ -56,6 +88,12 @@ public struct Hearing: Sendable, Equatable {
     /// A stretch cut between two close words can start a little early, on the words already written: 0 to 0.1 s in, where
     /// a word said again after them comes later.
     private static let seamSeconds = 0.15
+    /// The model times a word up to this early.
+    private static let whisperMargin = 0.1
+    /// Two hearings time the same word at most this far apart.
+    private static let sameWordSeconds = 0.4
+    /// More words than this are not a whisper but another reading of the sentence.
+    private static let whisperedWords = 4
     /// Three words were the most heard twice.
     private static let seamWords = 4
 

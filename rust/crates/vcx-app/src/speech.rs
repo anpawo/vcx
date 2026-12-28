@@ -13,7 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use vcx_agents::http;
 
-const VOICE: &str = "http://mr-pc:8092/say";
+const VOICE: &str = "http://mr-msi:8092/say";
 const PROXY: &str = "socks5h://127.0.0.1:1056";
 /// A question older than this, kept waiting by a call or by the others, is no longer said.
 const STALE_AFTER: Duration = Duration::from_secs(5 * 60);

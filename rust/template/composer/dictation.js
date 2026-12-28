@@ -3,6 +3,7 @@
 
 import { $, make } from '../dom.js';
 import { icon, input, post } from './layout.js';
+import { arrive, forget } from './arriving.js';
 import { dimSend } from './drawing.js';
 import { applying, revise } from './text.js';
 import { shared } from './state.js';
@@ -49,6 +50,7 @@ function start() {
   const at = input.selectionEnd;
   shared.dictated = { start: at, end: at };
   known = input.value;
+  forget();
   dimSend();
   button.classList.add('on');
   label(STOP_LABEL);
@@ -118,7 +120,9 @@ function write({ settled, live }) {
   revise(range.start, range.end, shown, () => {
     known = input.value;
     range.end = range.start + shown.length;
-    if (finished) range.start += gap.length + finished.length;
+    const done = finished ? gap.length + finished.length : 0;
+    arrive(known, range.start, shown, done);
+    range.start += done;
   });
 }
 

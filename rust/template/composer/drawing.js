@@ -3,6 +3,7 @@
 import { $, make } from '../dom.js';
 import { form, icon, input, marks, pictures, strip } from './layout.js';
 import { placed, removeToken } from './text.js';
+import { arriving, sweep, SWEEP_MS } from './arriving.js';
 import { catalog } from './commands.js';
 import { updatePalette } from './palette.js';
 import { shared } from './state.js';
@@ -10,6 +11,7 @@ import { shared } from './state.js';
 // The text: 24 pt for one line, at most 150 pt before it scrolls.
 const INPUT_MAX_HEIGHT_PX = 150;
 const PICTURES_SHOW_MS = 250;
+let sweeping = 0;
 
 // A "/" word not inside a path or a URL.
 const COMMAND_WORD = /(?<![\w/:.\-])\/([\w\-]+(?::[\w\-]+)*)(?![\w/\-]|[.:]\w)/g;
@@ -70,21 +72,26 @@ function drawMarks() {
     const end = match.index + match[0].length;
     spans.push({ at: match.index, end, node: make('span', /\s/.test(text[end] || '') ? 'locked' : 'command', match[0]) });
   }
-  const said = shared.dictated;
+  const arrivals = arriving(text), said = shared.dictated;
   if (said && said.end > said.start) {
     for (let at = spans.length - 1; at >= 0; at -= 1) if (spans[at].at < said.end && spans[at].end > said.start) spans.splice(at, 1);
-    spans.push({ at: said.start, end: said.end, node: make('span', 'said', text.slice(said.start, said.end)) });
+    const node = make('span', 'said');
+    node.append(...sweep(text, said.start, said.end, arrivals));
+    spans.push({ at: said.start, end: said.end, node });
   }
   const nodes = [];
   let at = 0;
   for (const span of spans.sort((a, b) => a.at - b.at)) {
-    nodes.push(text.slice(at, span.at), span.node);
+    nodes.push(...sweep(text, at, span.at, arrivals), span.node);
     at = span.end;
   }
   // A text ending on a new line needs one more line under it, as the text area draws one.
-  nodes.push(`${text.slice(at)}\n`);
+  nodes.push(...sweep(text, at, text.length, arrivals), '\n');
   marks.replaceChildren(...nodes);
   marks.scrollTop = input.scrollTop;
+  form.classList.toggle('sweeping', arrivals.length > 0);
+  clearTimeout(sweeping);
+  if (arrivals.length) sweeping = setTimeout(drawMarks, SWEEP_MS - Math.min(...arrivals.map(word => word.age)));
 }
 
 // The draft's pictures as cards, in their order in the text; a click previews one.

@@ -1606,8 +1606,25 @@ fn escape_ends_the_dictation_and_leaves_the_turn_running(page: &Page) -> Result<
     check(page.quiet("stop"), "Escape stopped the turn too")
 }
 
-const TESTS: [(&str, Test); 81] = [
+fn sweeps_in_only_the_words_a_pass_adds_or_corrects(page: &Page) -> Result<(), String> {
+    const SWEPT: &str = "({ words: [...document.querySelectorAll('#composer .marks .arriving')].map(word => word.textContent.trim()), over: document.getElementById('composer').classList.contains('sweeping') })";
+    let whole = |page: &Page| page.wait("the text whole again", |page| page.eval(SWEPT).ok().is_some_and(|swept| swept == json!({"words": [], "over": false})));
+    page.click("#dictate")?;
+    page.next("dictateStart")?;
+    heard(page, "", "Fais un coche sur")?;
+    let first = page.eval(SWEPT)?;
+    whole(page)?;
+
+    heard(page, "", "Fais un push sur la branche.")?;
+
+    let second = page.eval(SWEPT)?;
+    whole(page)?;
+    check(first["words"] == json!(["Fais", "un", "coche", "sur"]) && second["words"] == json!(["push", "la", "branche."]), format!("{first} then {second}"))
+}
+
+const TESTS: [(&str, Test); 82] = [
     ("writes at the caret what he dictates and corrects it as he speaks", writes_at_the_caret_what_he_dictates_and_corrects_it_as_he_speaks),
+    ("sweeps in only the words a pass adds or corrects", sweeps_in_only_the_words_a_pass_adds_or_corrects),
     ("keeps what he types over the words being dictated", keeps_what_he_types_over_the_words_being_dictated),
     ("Return while he dictates sends once the last words are written", return_while_he_dictates_sends_once_the_last_words_are_written),
     ("Escape ends the dictation and leaves the turn running", escape_ends_the_dictation_and_leaves_the_turn_running),

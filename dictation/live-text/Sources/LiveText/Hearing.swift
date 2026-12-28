@@ -23,6 +23,28 @@ public struct Hearing: Sendable, Equatable {
         text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
 
+    /// Without the first words that only repeat the end of `written`, when they are heard from the very start.
+    func dropping(repeated written: String) -> Hearing {
+        guard let first = tokens.first, first.start < Self.seamSeconds else { return self }
+        let starts = tokens.indices.filter { $0 == 0 || tokens[$0].text.hasPrefix(" ") } + [tokens.count]
+        let heard = zip(starts, starts.dropFirst()).map { Self.bare(tokens[$0..<$1].map(\.text).joined()) }
+        let before = written.split(separator: " ").suffix(Self.seamWords).map(Self.bare)
+        let most = min(before.count, heard.count)
+        guard let repeated = (0..<most).map({ most - $0 }).first(where: { before.suffix($0) == heard.prefix($0) }) else { return self }
+        let left = tokens[starts[repeated]...]
+        return Hearing(text: String(left.map(\.text).joined().drop { $0 == " " }), confidence: confidence, tokens: Array(left))
+    }
+
+    /// A stretch cut between two close words can start a little early, on the words already written: 0 to 0.1 s in, where
+    /// a word said again after them comes later.
+    private static let seamSeconds = 0.15
+    /// Three words were the most heard twice.
+    private static let seamWords = 4
+
+    private static func bare(_ word: some StringProtocol) -> String {
+        word.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+
     /// The share of `earlier`'s words heard again, in order; 1 when there were none.
     func agreement(with earlier: Hearing) -> Double {
         let (old, new) = (earlier.words, words)

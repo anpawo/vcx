@@ -112,3 +112,22 @@ private func hearing(_ text: String, _ confidence: Float = 0.95, each: Double = 
 
     #expect(change == Change(settled: "", live: "Il était changé"))
 }
+
+@Test func `writes once the words a cut leaves at the start of what follows`() async throws {
+    var transcript = LiveTranscript()
+    let words = Array(repeating: "mot", count: 22).joined(separator: " ")
+    transcript.hear(sound(6) + sound(0.5, loud: false) + sound(6.5))
+
+    let cut = try await transcript.pass { _ in hearing(words + " dis-moi combien il y") }
+    let kept = cut.settled.split(separator: " ").suffix(2).joined(separator: " ")
+    let end = try await transcript.pass(last: true) { _ in hearing(kept.capitalized + " a de questions.", each: 0.1) }
+
+    #expect(end.settled == " a de questions.")
+}
+
+@Test func `keeps a word said twice when it comes after the start`() {
+    let heard = Hearing(text: "très bien", confidence: 1, tokens: [.init(" très", start: 0.4, end: 0.6), .init(" bien", start: 0.6, end: 0.9)])
+
+    #expect(heard.dropping(repeated: "c'est très") == heard)
+    #expect(heard.dropping(repeated: "") == heard)
+}

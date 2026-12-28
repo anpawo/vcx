@@ -44,7 +44,7 @@ public struct LiveTranscript: Sendable {
         if slipped(heard), let (sure, from) = sureStart() {
             settled += settle(sure, keeping: Hearing(text: "", confidence: 0)).settled
             stretch.cut(at: from)
-            heard = try await listen(stretch.samples)
+            heard = try await listen(stretch.samples).dropping(repeated: written)
         }
         guard !last else {
             stretch.cut(at: stretch.seconds)
@@ -63,14 +63,14 @@ public struct LiveTranscript: Sendable {
 
     /// The stretch as heard, or as heard behind a short silence when the first pass slipped and that one is surer.
     private func surest(_ listen: ([Float]) async throws -> Hearing) async throws -> Hearing {
-        let first = try await listen(stretch.samples)
+        let first = try await listen(stretch.samples).dropping(repeated: written)
         guard slipped(first) else { return first }
         let lead = [Float](repeating: 0, count: Int(Self.leadSeconds * Double(Stretch.sampleRate)))
         let second = try await listen(lead + stretch.samples)
         guard second.confidence > first.confidence else { return first }
         return Hearing(text: second.text, confidence: second.confidence, tokens: second.tokens.map {
             .init($0.text, start: max(0, $0.start - Self.leadSeconds), end: max(0, $0.end - Self.leadSeconds))
-        })
+        }).dropping(repeated: written)
     }
 
     private func slipped(_ heard: Hearing) -> Bool {

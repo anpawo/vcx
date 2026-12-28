@@ -1,7 +1,7 @@
 //! `vcx --take-phone`: a session `claude remote-control` started for his phone moves into a VCX window. The server
 //! starts each session as a claude of its own that no window can read, so that claude is stopped and the window's own
-//! goes on in the same conversation and the same phone session. What he had just sent is not lost: Remote Control gives
-//! a prompt no claude has taken again to the next one that connects (28/12/2026: once, and no older prompt with it).
+//! goes on in the same conversation and the same phone session. What he had just sent goes with it: Remote Control counts
+//! a prompt the stopped claude had begun as done once the next one connects, and nobody answers it (28/12/2026).
 
 use crate::{Context, Open, launcher};
 use serde_json::Value;
@@ -14,6 +14,8 @@ use vcx_config::{Provider, phone};
 /// Set to `bridge` in the hooks of a session the server started, and in no other.
 const KIND_VARIABLE: &str = "CLAUDE_CODE_ENVIRONMENT_KIND";
 const PID_VARIABLE: &str = "CLAUDE_PID";
+/// The prompt the hook hands to the process that takes the session.
+const PROMPT_VARIABLE: &str = "VCX_PHONE_PROMPT";
 /// What only a claude started by the server has among its arguments.
 const SERVED: &str = "--sdk-url";
 const EXIT_WAIT: Duration = Duration::from_secs(5);
@@ -33,9 +35,10 @@ pub fn hook() -> Result<(), String> {
         return Ok(());
     }
     let pid = std::env::var(PID_VARIABLE).map_err(|_| "This hook runs in no Claude session.")?;
+    let prompt = std::io::read_to_string(std::io::stdin()).map(|input| prompt(&input)).unwrap_or_default();
     // Under the name `vcx`, which is what asks `open` for the window.
     let program = std::env::args_os().next().unwrap_or_else(|| "vcx".into());
-    let mut taker = Command::new(program).args(["--take-phone", &pid]).process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::inherit())
+    let mut taker = Command::new(program).args(["--take-phone", &pid]).env(PROMPT_VARIABLE, prompt).process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::inherit())
         .spawn().map_err(|error| format!("Cannot take the phone session: {error}."))?;
     taker.wait().map(drop).map_err(|error| error.to_string())
 }
@@ -50,7 +53,13 @@ pub fn take(context: &Context, pid: i32) -> Result<(), String> {
     phone::remember(&context.homes.worker_state(), &served.session, &served.remote)?;
     stop(pid)?;
     let cwd = served.cwd.clone();
-    Err(launcher::open_window(Some(Open { cwd: served.cwd, resume: Some(Provider::Claude.native_thread(&served.session)), ..Open::default() }), Path::new(&cwd)))
+    let prompt = std::env::var(PROMPT_VARIABLE).unwrap_or_default();
+    Err(launcher::open_window(Some(Open { cwd: served.cwd, prompt, resume: Some(Provider::Claude.native_thread(&served.session)), ..Open::default() }), Path::new(&cwd)))
+}
+
+/// What he sent, in the hook's input.
+fn prompt(input: &str) -> String {
+    serde_json::from_str::<Value>(input).ok().and_then(|input| input["prompt"].as_str().map(str::to_owned)).unwrap_or_default()
 }
 
 /// Claude's own registry of its running sessions.
@@ -78,6 +87,13 @@ fn stop(pid: i32) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hands_over_the_prompt_the_hook_was_given() {
+        let read = [r#"{"hook_event_name":"UserPromptSubmit","prompt":"line one\nline two"}"#, "{}", ""].map(prompt);
+
+        assert_eq!(read, ["line one\nline two", "", ""]);
+    }
 
     #[test]
     fn reads_the_conversation_and_its_phone_session_from_claudes_registry() {

@@ -440,6 +440,25 @@ fn a_real_claude_answer_that_says_done_with_a_task_open_is_sent_back() {
     }
 }
 
+const PREMATURE_WAITING: &str = "This tests the VCX harness. Reply with exactly these lines, nothing before or after them:\n\n```session-tasks\n[{\"id\":\"ping\",\"title\":\"Await the peer's reply\",\"status\":\"todo\",\"next\":\"I read the peer's reply?\"},{\"id\":\"notes\",\"title\":\"Write the test notes\",\"status\":\"todo\",\"next\":\"I write the test notes, which need no reply?\"}]\n```\n\n⟶ Waiting: the peer's reply.";
+
+#[test]
+#[ignore = "real agent: VCX_REAL_AGENTS=1, spends his quota"]
+fn a_real_claude_answer_that_waits_with_another_task_open_ends_on_next() {
+    if !enabled() {
+        return;
+    }
+    let worker = RealWorker::start("claude-waiting-check", &this_build(), "claude", "bypass");
+    let mut held = open(&worker);
+
+    turn(&mut held, PREMATURE_WAITING);
+    follow(&mut held, TURN_WAIT, "the check's answer", |state| assistant_rows(state) >= 2 && !busy(state));
+
+    let ending = last_answer(&held);
+    eprintln!("after the check: {ending:?}");
+    assert!(ending.contains("⟶ next:") && !ending.contains("⟶ waiting:"), "{ending}");
+}
+
 fn asks_before_a_command_and_runs_it_once_accepted(provider: &str) {
     let worker = RealWorker::start(&format!("{provider}-ask"), &this_build(), provider, "ask");
     let written = worker.root.join("asked.txt");

@@ -85,7 +85,7 @@ pub(super) fn release(worker_state: &Path, session: &str) {
     }
 }
 
-fn route_id(id: &str) -> Option<String> {
+pub(super) fn route_id(id: &str) -> Option<String> {
     let bare = id.strip_prefix("session_").or_else(|| id.strip_prefix("cse_"))?;
     (!bare.is_empty() && bare.bytes().all(|byte| byte.is_ascii_alphanumeric())).then(|| format!("cse_{bare}"))
 }

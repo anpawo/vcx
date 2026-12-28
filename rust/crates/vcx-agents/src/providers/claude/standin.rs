@@ -2,7 +2,7 @@
 //! Remote Control session, and the phone then says "Can't reach your computer". While it sleeps, VCX reopens that
 //! session and sends the heartbeat of its worker; opening it on the phone, or writing to it, starts claude again.
 
-use super::{ClaudeConnection, api, remote};
+use super::{ClaudeConnection, api, history, remote};
 use serde_json::{Value, json};
 use std::process::Stdio;
 use std::rc::Rc;
@@ -65,6 +65,7 @@ pub(super) async fn keep(connection: Rc<ClaudeConnection>, generation: u64, stop
                 Some(Call::Wake) if connection.wake(true).await.is_ok() => return,
                 Some(Call::Archived) if remote::archived(&connection, &session).await => {
                     connection.standin.borrow_mut().take();
+                    connection.phone_left.set(true);
                     return;
                 }
                 _ => {}
@@ -74,6 +75,17 @@ pub(super) async fn keep(connection: Rc<ClaudeConnection>, generation: u64, stop
         tokio::time::sleep(wait).await;
         wait = (wait * 2).min(RETRY_MOST);
     }
+}
+
+/// The phone session the transcript last names, for a real claude.
+pub(super) fn written(connection: &ClaudeConnection) -> Option<String> {
+    let transcript = connection.options.command.is_none().then(|| history::read(connection.stream.borrow().session_id(), &connection.options.paths.config))??;
+    last_session(&transcript)
+}
+
+fn last_session(transcript: &str) -> Option<String> {
+    let named = transcript.lines().rev().filter(|line| line.contains(r#""bridge-session""#)).filter_map(|line| serde_json::from_str::<Value>(line).ok());
+    named.filter(|line| line["type"] == "bridge-session").find_map(|line| remote::route_id(line["bridgeSessionId"].as_str()?))
 }
 
 fn kept(connection: &ClaudeConnection, generation: u64) -> Option<String> {
@@ -141,6 +153,16 @@ mod tests {
 
     fn event(source: &str, kind: &str, payload: Value) -> Value {
         json!({"sequence_num": "4", "source": source, "event_type": kind, "payload": payload})
+    }
+
+    #[test]
+    fn reads_the_newest_phone_session_a_transcript_names() {
+        let transcript = [
+            json!({"type": "bridge-session", "bridgeSessionId": "session_01Old"}), json!({"type": "bridge-session", "bridgeSessionId": "session_01New"}),
+            json!({"type": "user", "message": {"content": "a \"bridge-session\" line"}}),
+        ].map(|line| line.to_string()).join("\n");
+
+        assert_eq!([last_session(&transcript), last_session("{}")], [Some("cse_01New".into()), None]);
     }
 
     #[test]

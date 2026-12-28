@@ -88,6 +88,8 @@ pub struct ClaudeConnection {
     remote_control_warned: Cell<bool>,
     /// The phone session of a claude put to sleep, kept reachable until it runs again.
     standin: RefCell<Option<standin::Standin>>,
+    /// He archived the phone session of the sleeping claude.
+    phone_left: Cell<bool>,
     /// The next prompt may be the one a phone session was taken over with.
     first_prompt: Cell<bool>,
     /// The running process took the prompt hook. A process kept across an update is asked again, which Claude accepts.
@@ -132,6 +134,7 @@ impl ClaudeConnection {
             resumed: Cell::new(false),
             remote_control_warned: Cell::new(false),
             standin: RefCell::default(),
+            phone_left: Cell::new(false),
             first_prompt: Cell::new(true),
             hooked: Cell::new(false),
             developer_instructions: RefCell::default(),
@@ -161,7 +164,7 @@ impl ClaudeConnection {
         let path = |path: &Option<PathBuf>| path.as_ref().map(|path| path.to_string_lossy().into_owned());
         Some(json!({
             "agent": agent,"stream": self.stream.borrow().frozen(), "resumed": self.resumed.get(), "remoteControlWarned": self.remote_control_warned.get(),
-            "standin": self.standin.borrow().as_ref().map(|standin| standin.session.clone()),
+            "standin": self.standin.borrow().as_ref().map(|standin| standin.session.clone()), "phoneLeft": self.phone_left.get(),
             "developerInstructions": *self.developer_instructions.borrow(), "history": *self.history.borrow(),
             "command": options.command, "cwd": options.cwd, "mode": options.mode, "log": path(&options.log), "settings": path(&options.settings), "profile": path(&options.profile),
         }))
@@ -195,7 +198,10 @@ impl ClaudeConnection {
             connection.follow(process, lines);
         } else if connection.resumed.get() {
             connection.emit("vcx/asleep", json!({}));
-            connection.stand_in(text("standin"), None);
+            connection.phone_left.set(state["phoneLeft"] == true);
+            // A sleep that kept no phone session (an older VCX): claude's transcript names it.
+            let known = text("standin").or_else(|| standin::written(&connection)).filter(|_| !connection.phone_left.get() && !connection.on_token());
+            connection.stand_in(known, None);
         }
         Ok((connection, incoming))
     }
@@ -346,6 +352,7 @@ impl ClaudeConnection {
         self.emit("vcx/launch", json!({"arguments": arguments, "pid": process.pid}));
         self.hooked.set(false);
         self.standin.borrow_mut().take();
+        self.phone_left.set(false);
         let generation = self.follow(process, lines);
         if self.options.command.is_none() && std::env::var(REMOTE_CONTROL_VARIABLE).as_deref() != Ok("off") {
             tokio::task::spawn_local(Rc::clone(self).remote_control(generation));

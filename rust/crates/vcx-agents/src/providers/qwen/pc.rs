@@ -217,7 +217,7 @@ mod tests {
         assert_eq!(base_of("http://10.0.0.5:9000/api/chat"), "http://10.0.0.5:9000");
         assert_eq!(name_of("http://10.0.0.5:9000/v1/chat/completions"), "10.0.0.5:9000");
         assert_eq!(name_of("https://models.example.com/"), "models.example.com");
-        assert_eq!(name_for("http://mr-pc:8087/v1/chat/completions"), "extensa");
+        assert_eq!(name_for("http://mr-msi:8087/v1/chat/completions"), "extensa");
         assert_eq!(name_for("http://10.0.0.5:9000"), "10.0.0.5:9000");
     }
 }

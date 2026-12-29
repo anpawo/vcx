@@ -20,8 +20,8 @@ const WOKEN_POLL: Duration = Duration::from_secs(2);
 
 /// The PC: its host name in his Qwen URL, its ssh host, and the llama-server ports that hold its GPU. Only one
 /// model fits its 6 GB, so a server awake there blocks the others.
-const PC_ADDRESS: &str = "mr-pc";
-const PC_SSH: &str = "mr-pc";
+const PC_ADDRESS: &str = "mr-msi";
+const PC_SSH: &str = "mr-msi";
 const PC_LLAMA: [(u16, &str); 3] = [(8080, "Qwen3.6"), (8090, "Gemma (the evolve loop)"), (8091, "Qwen3.6 heretic")];
 const PC_CHECK_STOP: Duration = Duration::from_secs(15);
 const PC_UNREADABLE: &str = "VCX could not check that the PC is free";
@@ -235,7 +235,7 @@ impl<'a> Report<'a> {
 mod tests {
     use super::*;
 
-    const PC_QWEN: &str = "http://mr-pc:8080/v1/chat/completions";
+    const PC_QWEN: &str = "http://mr-msi:8080/v1/chat/completions";
     const OTHER_OLLAMA: &str = "http://192.0.2.1:11434/api/chat";
     const OFF: (&str, &str) = ("", "");
     const ASLEEP: (&str, &str) = (r#"{"is_sleeping":true}"#, "");
@@ -332,7 +332,7 @@ mod tests {
     #[test]
     fn qwen4_is_busy_while_extensa_answers_its_health_but_not_its_metrics() {
         const HEALTH: &str = r#"{"status":"ok","sleeping":false}"#;
-        let url = "http://mr-pc:8087/v1/chat/completions";
+        let url = "http://mr-msi:8087/v1/chat/completions";
 
         let reasons = [(HEALTH, ""), (HEALTH, r#"{"status":"awake"}"#), OFF].map(|extensa| pc_busy(url, exits(0, &printed(0, [OFF; 3], EMPTY_OLLAMA, extensa))));
 
@@ -341,7 +341,7 @@ mod tests {
 
     #[test]
     fn a_model_on_the_pcs_ollama_needs_every_llama_server_asleep() {
-        let reason = pc_busy("http://mr-pc:11434/api/chat", exits(0, &printed(0, [IDLE, OFF, OFF], EMPTY_OLLAMA, OFF)));
+        let reason = pc_busy("http://mr-msi:11434/api/chat", exits(0, &printed(0, [IDLE, OFF, OFF], EMPTY_OLLAMA, OFF)));
 
         assert_eq!(reason.as_deref(), Some("Qwen3.6 holds the GPU"));
     }

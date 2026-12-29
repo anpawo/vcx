@@ -172,9 +172,9 @@ mod tests {
 
     #[test]
     fn tells_the_openai_path_from_ollamas() {
-        assert!(is_openai("http://mr-pc:8080/v1/chat/completions"));
+        assert!(is_openai("http://mr-msi:8080/v1/chat/completions"));
         assert!(is_openai("http://host/v1/chat/completions/"));
-        assert!(!is_openai("http://mr-pc:11434/api/chat"));
+        assert!(!is_openai("http://mr-msi:11434/api/chat"));
     }
 
     #[test]

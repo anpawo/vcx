@@ -26,7 +26,7 @@ pub(super) const BACKGROUND: Background = Background {
     web_tools: false,
     kept_until_limit: false,
     environment_prefix: None,
-    settings: &[("qwenURL", "http://mr-pc:8080/v1/chat/completions"), ("qwenProxy", "socks5h://127.0.0.1:1056"), ("qwenModel", "qwen3.6-35b-a3b")],
+    settings: &[("qwenURL", "http://mr-msi:8080/v1/chat/completions"), ("qwenProxy", "socks5h://127.0.0.1:1056"), ("qwenModel", "qwen3.6-35b-a3b")],
     signed_in: None,
     limited_elsewhere: None,
     ready: Some(Ready { flag: "--ensure-qwen", check: ensure::ready }),

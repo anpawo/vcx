@@ -229,10 +229,10 @@ mod tests {
 
     #[test]
     fn reads_an_ollama_url_and_a_socks_proxy() {
-        let url = endpoint("http://mr-pc:11434/api/chat").unwrap();
+        let url = endpoint("http://mr-msi:11434/api/chat").unwrap();
         let bare = endpoint("http://localhost").unwrap();
 
-        assert_eq!((url.host.as_str(), url.port, url.path.as_str()), ("mr-pc", 11434, "/api/chat"));
+        assert_eq!((url.host.as_str(), url.port, url.path.as_str()), ("mr-msi", 11434, "/api/chat"));
         assert_eq!((bare.port, bare.path.as_str()), (80, "/"));
         assert!(endpoint("https://host/api/chat").is_err());
         assert_eq!(proxy("socks5h://127.0.0.1:1056").unwrap(), Some(("127.0.0.1".into(), 1056)));

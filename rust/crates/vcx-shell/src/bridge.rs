@@ -25,7 +25,7 @@ pub(crate) const IMAGE_ORIGIN: &str = "vcx://image/";
 const RUNNABLE_EXTENSIONS: [&str; 16] = ["app", "command", "tool", "sh", "bash", "zsh", "py", "rb", "pl", "pkg", "mpkg", "scpt", "applescript", "workflow", "terminal", "jar"];
 const EXECUTABLE_BITS: u32 = 0o111;
 /// What the page may ask the worker to read again, and the worker action that does it.
-const REFRESHES: [(&str, &str); 5] = [("usage", "refreshUsage"), ("repository", "refreshRepository"), ("capabilities", "refreshCapabilities"), ("catalog", "refreshCatalog"), ("providers", "refreshProviders")];
+const REFRESHES: [(&str, &str); 6] = [("usage", "refreshUsage"), ("repository", "refreshRepository"), ("capabilities", "refreshCapabilities"), ("catalog", "refreshCatalog"), ("providers", "refreshProviders"), ("todos", "refreshTodos")];
 /// A session a chart may reopen: a window id, an agent's session id or `native:<record>`, never a path or an option.
 const MAX_SESSION_CHARS: usize = 120;
 /// How `Facts::processes` names one started in a terminal, not by an SDK client such as VCX's worker.
@@ -58,7 +58,7 @@ pub enum FromPage {
     Speak { id: u64, text: Option<String> },
     /// The composer's own requests (`draft`, `files`, `image`, `sendNow`), the whole message.
     Composer(Value),
-    /// The todo button's `todos` and `todoAdd` (`todos.rs`), the whole message.
+    /// The Todos panel's `todos`, `todoAdd` and `todoDone` (`todos.rs`), the whole message.
     Todos(Value),
     /// A slash command from the chrome's popovers, as typed: `/model claude opus high`.
     Command { text: String },
@@ -131,7 +131,7 @@ pub fn parse(body: &str) -> Option<FromPage> {
         "speak" => Some(FromPage::Speak { id: number("id")?, text: text("text") }),
         "copyImage" => Some(FromPage::CopyImage { path: vcx_model::assets::image_path(text("src")?.strip_prefix(IMAGE_ORIGIN)?)? }),
         "draft" | "files" | "image" | "sendNow" | "unsend" | "dropped" | "run" | "runInput" | "runStop" | "draftState" | "draftResolve" | "draftSend" | "dictateStart" | "dictateCut" | "dictateStop" => Some(FromPage::Composer(message)),
-        "todos" | "todoAdd" => Some(FromPage::Todos(message)),
+        "todos" | "todoAdd" | "todoDone" => Some(FromPage::Todos(message)),
         "command" => Some(FromPage::Command { text: text("text")? }),
         "title" => Some(FromPage::Title { text: text("text")? }),
         "focus" => Some(FromPage::Focus { id: text("id")?, scroll: message.get("scroll").and_then(Value::as_f64).unwrap_or_default() }),

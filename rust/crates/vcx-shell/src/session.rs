@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
+use vcx_model::item::{TODOS_DONE, settle_tasks};
 use vcx_model::{Applied, Object, Replica, SessionState, view};
 use vcx_proto::{AttachRequest, Attachment, Event};
 
@@ -95,6 +96,8 @@ pub struct LinkedUpdate {
     pub answer: Option<(String, String)>,
     pub tasks: Vec<Value>,
     pub requests: Vec<Value>,
+    /// How many of its tasks ended with their todo: one more changes `tasks` under the same answer.
+    settled: usize,
 }
 
 impl LinkedUpdate {
@@ -102,17 +105,20 @@ impl LinkedUpdate {
         let items = || state.rows.iter().filter(|row| row.kind == "assistant")
             .flat_map(|row| &row.items).filter_map(|id| state.items.get(id))
             .filter(|item| item.get("endedTurn") == Some(&Value::Bool(true)))
-            .filter_map(|item| Some((item.get("id")?.as_str()?, item.get("text")?.as_str()?)));
+            .filter_map(|item| Some((item, item.get("id")?.as_str()?, item.get("text")?.as_str()?)));
         let requests = vcx_model::requests::views(state.meta.get("permissions"));
-        let latest = items().next_back();
+        let latest = items().next_back().map(|(_, id, text)| (id, text));
+        let settled = items().filter_map(|(item, ..)| item.get(TODOS_DONE)?.as_array()).map(Vec::len).sum();
         let known = previous.answer.as_ref().map(|(id, text)| (id.as_str(), text.as_str()));
-        if latest == known {
+        if latest == known && settled == previous.settled {
             return Self { requests, ..previous.clone() };
         }
         let mut tasks = std::collections::BTreeMap::new();
-        for (_, text) in items() {
+        for (item, _, text) in items() {
             if text.contains("```session-tasks") {
-                for task in vcx_model::markdown::answer(text).1.unwrap_or_default() {
+                let mut updates = vcx_model::markdown::answer(text).1.unwrap_or_default();
+                settle_tasks(item, &mut updates);
+                for task in updates {
                     if let Some(id) = task["id"].as_str() {
                         tasks.insert(id.to_owned(), task);
                     }
@@ -120,7 +126,7 @@ impl LinkedUpdate {
             }
         }
         let answer = latest.map(|(id, text)| (id.to_owned(), text.to_owned()));
-        Self { answer, tasks: tasks.into_values().collect(), requests }
+        Self { answer, tasks: tasks.into_values().collect(), requests, settled }
     }
 }
 

@@ -1,6 +1,6 @@
 'use strict';
 // The Todos panel under Tasks: the open items of this window project's TODO.md (`todos.rs`), drawn as the session tasks
-// are, and a new one typed after the plus in its title. Always shown: a window in no project says so, without the plus.
+// are, a new one typed after the plus in its title, and a done one ticked on its row, which leaves for DONE.md. Always shown: a window in no project says so, without the plus.
 (() => {
   // How often an open window reads its TODO.md again, so an item an agent writes or ticks shows without a click.
   const REFRESH_MS = 10 * 1000;
@@ -44,8 +44,38 @@
     node.dataset.id = item.id;
     const text = document.createElement('span');
     text.textContent = item.text;
-    node.append(text);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = '✓';
+    button.setAttribute('aria-label', `Mark done: ${item.text}`);
+    button.addEventListener('click', () => tick(node, item));
+    node.append(text, button);
     return node;
+  }
+
+  // A ticked row turns green and closes while its line moves; the list is drawn again once both are over.
+  const LEAVE_MS = 300;
+  let leaving = false;
+  let waiting = null;
+
+  function tick(node, item) {
+    if (leaving) return;
+    close();
+    peek.hidden = true;
+    node.dataset.status = 'done';
+    const { height, marginTop, paddingTop, paddingBottom } = getComputedStyle(node);
+    const closed = still.matches ? { opacity: 0 } : { height: 0, marginTop: 0, paddingTop: 0, paddingBottom: 0, opacity: 0 };
+    const shown = still.matches ? { opacity: 1 } : { height, marginTop, paddingTop, paddingBottom, opacity: 1 };
+    node.style.overflow = 'hidden';
+    node.animate([shown, { ...shown, offset: .3 }, closed], { duration: LEAVE_MS, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'forwards' });
+    leaving = true;
+    // A timer, as the page of a hidden window never says its animation finished.
+    setTimeout(() => {
+      leaving = false;
+      if (waiting) take(waiting);
+      waiting = null;
+    }, LEAVE_MS);
+    post({ type: 'todoDone', cwd, line: item.id, text: item.line });
   }
 
   // A row cut by the panel's width widens leftwards under the pointer, out over the conversation, until its text shows
@@ -107,6 +137,13 @@
       ask();
     }
     if (message.type !== 'todos') return;
+    // The Session task this todo belongs to is marked by the worker, which reads the files again.
+    if (message.done && message !== waiting) post({ type: 'refresh', what: 'todos' });
+    if (leaving) {
+      // The answer to the tick is kept over a refresh asked before it.
+      if (!waiting || message.done || message.error || !(waiting.done || waiting.error)) waiting = message;
+      return;
+    }
     const items = message.project ? message.items || [] : [];
     $('todos-add').hidden = !message.project;
     if (!message.project) stopTyping();

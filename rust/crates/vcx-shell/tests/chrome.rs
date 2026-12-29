@@ -2214,7 +2214,7 @@ fn an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waitin
     ]), "the waiting answer keeps its ending alone and the Done said with a task open gives way to the task's question")
 }
 
-const TESTS: [(&str, Test); 121] = [
+const TESTS: [(&str, Test); 122] = [
     ("a removed task leaves the panel and a later update brings it back", a_removed_task_leaves_the_panel_and_a_later_update_brings_it_back),
     ("an open task's question follows an answer that asks nothing and never a waiting band", an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waiting_band),
     ("shows research steps and updates them in the right sidebar", shows_research_steps_and_updates_them_in_the_right_sidebar),
@@ -2334,9 +2334,34 @@ const TESTS: [(&str, Test); 121] = [
     ("shows the sign-in and cancels it", shows_the_sign_in_and_cancels_it),
     ("dismisses the account status", dismisses_the_account_status),
     ("lists the project todos under the tasks, adds one from its plus and stays shown outside a project", lists_the_project_todos_under_the_tasks_adds_one_from_its_plus_and_stays_shown_outside_a_project),
+    ("ticks a todo on its row, closes the row and has its task marked", ticks_a_todo_on_its_row_closes_the_row_and_has_its_task_marked),
     ("lists every connected model under the sessions with its usage", lists_every_connected_model_under_the_sessions_with_its_usage),
     ("widens a cut todo leftwards under the pointer until it shows whole", widens_a_cut_todo_leftwards_under_the_pointer_until_it_shows_whole),
 ];
+
+fn ticks_a_todo_on_its_row_closes_the_row_and_has_its_task_marked(page: &Page) -> Result<(), String> {
+    page.show(&demo()?)?;
+    page.wait_post("todos")?;
+    page.deliver(json!({"type": "todos", "project": "VCX", "items": [
+        {"id": 3, "text": "First", "line": "First: its detail"}, {"id": 5, "text": "Second", "line": "Second"}]}))?;
+    let heights = page.eval("(() => { const row = document.querySelector('#todos-list li'); row.querySelector('button').click(); const motion = row.getAnimations().find(motion => !motion.transitionProperty); motion.pause(); return [0, 100, 150, 200, 299].map(time => { motion.currentTime = time; return row.offsetHeight; }); })()")?;
+    let ticked = page.wait_post("todoDone")?;
+    same(&json!([ticked["line"], ticked["text"]]), json!([3, "First: its detail"]), "the line sent to the core, whole")?;
+    same(&page.eval("document.querySelector('#todos-list li').dataset.status")?, json!("done"), "the row turns green")?;
+
+    page.deliver(json!({"type": "todos", "project": "VCX", "items": [{"id": 3, "text": "Second", "line": "Second"}], "done": "First: its detail"}))?;
+    page.deliver(json!({"type": "todos", "project": "VCX", "items": [{"id": 3, "text": "Second", "line": "Second"}]}))?;
+    page.until("window.vcxTodos.dump().items", json!(["Second"]))?;
+    let asked = page.wait_post("refresh")?;
+    same(&asked["what"], json!("todos"), "the worker reads the todos again")?;
+    let heights: Vec<i64> = heights.as_array().unwrap().iter().filter_map(Value::as_i64).collect();
+    check(heights.is_sorted_by(|a, b| a >= b) && heights.iter().any(|height| (3..heights[0]).contains(height)) && heights[4] < 4, format!("the row closes through heights in between: {heights:?}"))?;
+
+    page.eval("document.querySelector('#todos-list button').click()")?;
+    page.deliver(json!({"type": "todos", "project": "VCX", "items": [{"id": 3, "text": "Second", "line": "Second"}], "error": "Still has an open step."}))?;
+    page.until("window.vcxTodos.dump().error", json!("Still has an open step."))?;
+    same(&page.eval("(() => { const row = document.querySelector('#todos-list li'); return [row.dataset.status ?? null, row.offsetHeight > 20]; })()")?, json!([null, true]), "a refused tick gives the row back")
+}
 
 fn lists_the_project_todos_under_the_tasks_adds_one_from_its_plus_and_stays_shown_outside_a_project(page: &Page) -> Result<(), String> {
     page.show(&demo()?)?;

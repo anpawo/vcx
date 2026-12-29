@@ -80,6 +80,10 @@ impl SessionBackend {
                 self.detach(Rc::clone(&self).refresh_repository());
                 Object::new()
             }
+            "refreshTodos" => {
+                self.session.borrow_mut().settle_todos();
+                Object::new()
+            }
             "refreshCapabilities" => {
                 Rc::clone(&self).refresh_repository().await;
                 self.refresh_capabilities().await;

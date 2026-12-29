@@ -353,7 +353,7 @@ impl Pane {
                 }
                 Vec::new()
             }
-            // A check reads none of his todos and adds none.
+            // A check reads none of his todos and changes none.
             FromPage::Todos(_) if self.quiet => Vec::new(),
             FromPage::Todos(message) => {
                 let emit = self.emit.clone();

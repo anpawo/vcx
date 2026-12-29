@@ -152,6 +152,9 @@ impl Session {
             let id = text(item, "id").unwrap_or_default().to_owned();
             self.deltas.retain(|(item, _)| *item != id);
             self.note_edits(item);
+            if Self::touches_todos(item) {
+                self.settle_todos();
+            }
         }
     }
 
@@ -167,7 +170,8 @@ impl Session {
         let unanswered = if !interrupted && turn.is_some_and(crate::fallback::signed_out) { self.unanswered() } else { None };
         effects.extend(self.turn_completed(status, error, restarting));
         effects.extend(self.edited_elsewhere());
-        if *status == TurnStatus::Completed && error.is_none() && let Some(prompt) = self.done_check() {
+        let unsettled = self.unsettled_todos();
+        if *status == TurnStatus::Completed && error.is_none() && let Some(prompt) = self.done_check(&unsettled) {
             effects.push(Effect::CheckDone(prompt));
         }
         if restarting {

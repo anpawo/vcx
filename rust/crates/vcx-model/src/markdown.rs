@@ -35,9 +35,15 @@ fn task_update(value: Value) -> Option<Value> {
     let title = value.get("title")?.as_str()?.trim();
     let status = value.get("status")?.as_str()?;
     let next = value.get("next").and_then(Value::as_str).map(str::trim).filter(|next| !next.is_empty());
-    (!id.is_empty() && !title.is_empty() && TASK_STATUSES.contains(&status)).then(|| match next {
-        Some(next) => json!({"id": id, "title": title, "status": status, "next": next}),
-        None => json!({"id": id, "title": title, "status": status}),
+    let todo = value.get("todo").and_then(Value::as_str).map(str::trim).filter(|todo| !todo.is_empty());
+    (!id.is_empty() && !title.is_empty() && TASK_STATUSES.contains(&status)).then(|| {
+        let mut task = json!({"id": id, "title": title, "status": status});
+        for (key, given) in [("next", next), ("todo", todo)] {
+            if let Some(given) = given {
+                task[key] = json!(given);
+            }
+        }
+        task
     })
 }
 

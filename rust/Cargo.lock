@@ -2733,6 +2733,7 @@ dependencies = [
  "vcx-model",
  "vcx-proto",
  "vcx-testkit",
+ "vcx-todos",
  "wry",
 ]
 
@@ -2744,6 +2745,14 @@ dependencies = [
  "regex-lite",
  "serde_json",
  "uuid",
+]
+
+[[package]]
+name = "vcx-todos"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "vcx-config",
 ]
 
 [[package]]
@@ -2764,6 +2773,7 @@ dependencies = [
  "vcx-model",
  "vcx-proto",
  "vcx-testkit",
+ "vcx-todos",
 ]
 
 [[package]]

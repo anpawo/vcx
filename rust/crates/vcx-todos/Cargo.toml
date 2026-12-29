@@ -1,0 +1,10 @@
+[package]
+name = "vcx-todos"
+description = "A project's TODO.md and the DONE.md beside it: which project a folder belongs to, its open items, and a done one moved from one file to the other"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiff = "0.2"
+vcx-config = { path = "../vcx-config" }

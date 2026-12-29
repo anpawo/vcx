@@ -103,7 +103,7 @@ impl SessionBackend {
         });
     }
 
-    /// Each minute while a frontend is attached, the usage and the repository are read again;
+    /// Each minute while a frontend is attached, the todos, the usage and the repository are read again;
     /// the loop ends with the session.
     pub(super) fn refresh_periodically(self: &Rc<Self>) {
         let backend = Rc::downgrade(self);
@@ -119,6 +119,7 @@ impl SessionBackend {
                 }
                 let refreshing = Rc::clone(&backend);
                 backend.detach(async move {
+                    refreshing.session.borrow_mut().settle_todos();
                     refreshing.refresh_usage(false).await;
                     refreshing.refresh_repository().await;
                 });

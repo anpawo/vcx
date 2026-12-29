@@ -125,6 +125,7 @@ fn item_view(row_kind: &str, data: &Object) -> Value {
             let (html, tasks) = markdown::answer(text(data, "text").unwrap_or_default());
             view.insert("html".into(), Value::from(html));
             if let Some(mut tasks) = tasks {
+                item::settle_tasks(data, &mut tasks);
                 if let Some(source) = text(data, "linkedSource") {
                     let name = text(data, "provider").unwrap_or_default();
                     for task in &mut tasks {

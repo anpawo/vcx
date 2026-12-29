@@ -81,6 +81,16 @@ pub fn debate_turns(output: &str) -> Vec<DebateTurn> {
     turns
 }
 
+/// On an answer, the ids of its tasks whose todo is over in the project's `TODO.md`: set by the worker, done whatever
+/// the answer's text says.
+pub const TODOS_DONE: &str = "todosDone";
+
+/// Marks done those of the answer's `tasks` that its `TODOS_DONE` names.
+pub fn settle_tasks(answer: &Object, tasks: &mut [Value]) {
+    let Some(settled) = answer.get(TODOS_DONE).and_then(Value::as_array) else { return };
+    tasks.iter_mut().filter(|task| settled.contains(&task["id"])).for_each(|task| task["status"] = Value::from("done"));
+}
+
 /// The kind a row is drawn as: a lone debate command that emitted
 /// turns is a debate; reads and edits that only mention a debate script stay activity.
 pub fn row_kind<'a>(stored: &'a str, items: &[&Object]) -> &'a str {

@@ -93,6 +93,7 @@ pub(crate) fn doing(action: &str) -> &str {
         "refreshCatalog" => "refresh the model list",
         "refreshUsage" => "refresh the usage limits",
         "refreshRepository" => "refresh the git status",
+        "refreshTodos" => "mark the task of a done todo",
         "refreshCapabilities" => "refresh the skills and tools",
         "close" => "save and end this session",
         other => other,

@@ -25,6 +25,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKWebView", "WKSnapshotConfiguration"] }
 vcx-proto = { path = "crates/vcx-proto" }
 vcx-model = { path = "crates/vcx-model" }
+vcx-todos = { path = "crates/vcx-todos" }
 vcx-testkit = { path = "crates/vcx-testkit" }
 
 [profile.release]

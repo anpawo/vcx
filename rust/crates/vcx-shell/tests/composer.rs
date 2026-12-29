@@ -1605,6 +1605,32 @@ fn return_while_he_dictates_sends_once_the_last_words_are_written(page: &Page) -
     check(sent["text"] == "Fais un push.", format!("{sent}"))
 }
 
+fn envoie_said_on_its_own_sends_the_prompt_and_goes_on_listening(page: &Page) -> Result<(), String> {
+    page.click("#dictate")?;
+    page.next("dictateStart")?;
+    heard(page, "Lance les tests.", " Envoie.")?;
+    check(page.quiet("send"), "sent on words still being corrected")?;
+
+    heard(page, " Envoie. Puis fais un push, envoie.", " Et regarde")?;
+
+    let (first, second) = (page.next("send")?, page.next("send")?);
+    page.value("Et regarde")?;
+    heard(page, " Et regarde les logs.", "")?;
+    page.value("Et regarde les logs.")?;
+    let listening = page.eval(LISTENING)?;
+    check(first["text"] == "Lance les tests." && second["text"] == "Puis fais un push" && listening == true && page.quiet("dictateStop"), format!("{first} then {second}, listening {listening}"))
+}
+
+fn envoie_inside_a_sentence_is_dictated_like_any_word(page: &Page) -> Result<(), String> {
+    page.click("#dictate")?;
+    page.next("dictateStart")?;
+
+    heard(page, "Envoie le mail à Paul. Il envoie. Send it to Mat.", "")?;
+
+    page.value("Envoie le mail à Paul. Il envoie. Send it to Mat.")?;
+    check(page.quiet("send"), "a task about sending was taken for the order to send")
+}
+
 fn escape_ends_the_dictation_and_leaves_the_turn_running(page: &Page) -> Result<(), String> {
     page.click("#dictate")?;
     page.next("dictateStart")?;
@@ -1649,12 +1675,14 @@ fn the_caret_travels_with_the_words_swept_in(page: &Page) -> Result<(), String> 
     check(place("from") < place("end") - 50.0 && (place("to") - place("end")).abs() < 2.0 && trip["own"] == "rgba(0, 0, 0, 0)", format!("{trip}"))
 }
 
-const TESTS: [(&str, Test); 84] = [
+const TESTS: [(&str, Test); 86] = [
     ("writes at the caret what he dictates and corrects it as he speaks", writes_at_the_caret_what_he_dictates_and_corrects_it_as_he_speaks),
     ("sweeps in only the words a pass adds or corrects", sweeps_in_only_the_words_a_pass_adds_or_corrects),
     ("the caret travels with the words swept in", the_caret_travels_with_the_words_swept_in),
     ("keeps what he types over the words being dictated", keeps_what_he_types_over_the_words_being_dictated),
     ("Return while he dictates sends once the last words are written", return_while_he_dictates_sends_once_the_last_words_are_written),
+    ("envoie said on its own sends the prompt and goes on listening", envoie_said_on_its_own_sends_the_prompt_and_goes_on_listening),
+    ("envoie inside a sentence is dictated like any word", envoie_inside_a_sentence_is_dictated_like_any_word),
     ("Escape ends the dictation and leaves the turn running", escape_ends_the_dictation_and_leaves_the_turn_running),
     ("previews a draft picture on a click", previews_a_draft_picture_on_a_click),
     ("sends on Return and keeps Shift-Return as a new line", sends_on_return_and_keeps_shift_return_as_a_new_line),

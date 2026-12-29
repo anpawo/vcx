@@ -1,12 +1,15 @@
 // Live dictation: the text is written at the caret while he speaks. The sentence being said is corrected at each pass of
-// the model (`dictation.rs`), what is finished is his text like any other.
+// the model (`dictation.rs`), what is finished is his text like any other. "Envoie" said as a sentence of its own sends
+// what is before it and goes on listening.
 
 import { $, make } from '../dom.js';
 import { icon, input, post } from './layout.js';
 import { arrive, forget } from './arriving.js';
-import { dimSend } from './drawing.js';
-import { applying, revise } from './text.js';
-import { shared } from './state.js';
+import { blocked, dimSend } from './drawing.js';
+import { submit } from './sending.js';
+import { spokenSend } from './spoken-send.js';
+import { applying, placed, revise } from './text.js';
+import { chips, shared } from './state.js';
 
 const START_LABEL = 'Dictate';
 const STOP_LABEL = 'Stop dictating';
@@ -124,6 +127,32 @@ function write({ settled, live }) {
     arrive(known, range.start, shown, done);
     range.start += done;
   });
+  if (finished) sendSpoken(range.start - finished.length);
+}
+
+// Each prompt he ended with "envoie" in what settled from `from` on leaves; what follows it stays in the composer.
+function sendSpoken(from) {
+  const range = shared.dictated, order = spokenSend(input.value.slice(0, range.start), from);
+  if (!order) return;
+  const rest = input.value.slice(order.end), skipped = order.end + rest.length - rest.trimStart().length;
+  const prompt = input.value.slice(0, order.start);
+  if (blocked() || !prompt.trim()) {
+    revise(order.start, order.end, '');
+    range.start -= order.end - order.start;
+    range.end -= order.end - order.start;
+    known = input.value;
+    return sendSpoken(order.start);
+  }
+  const kept = input.value.slice(skipped), keptChips = placed().filter(place => place.at >= skipped);
+  const settled = Math.max(0, range.start - skipped), dictated = Math.max(0, range.end - skipped);
+  revise(order.start, input.value.length, '');
+  submit();
+  for (const { token, chip } of keptChips) chips.set(token, chip);
+  revise(0, input.value.length, kept);
+  Object.assign(range, { start: settled, end: dictated });
+  known = input.value;
+  forget();
+  sendSpoken(0);
 }
 
 export function dictationArrived(message) {

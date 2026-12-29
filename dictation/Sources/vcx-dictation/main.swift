@@ -5,6 +5,8 @@
 // `vcx-dictation <file.wav>` hears that file (16 kHz, mono) in place of the microphone.
 // `vcx-dictation --text <file.wav>` hears that file as fast as the model goes and writes only {"text": "..."}: Jarvis,
 // on his phone, sends what he said as a recording.
+// `vcx-dictation --stream` hears standard input (16 kHz, mono, 16-bit samples, no header) in place of the microphone, until
+// its end: Jarvis again, while he is still speaking.
 // `vcx-dictation --prepare` only gets the model ready: its download, then the minute macOS takes to compile it for each
 // new build of this program.
 
@@ -79,6 +81,25 @@ func write(_ path: String) async throws {
     say(["text": text.trimmingCharacters(in: .whitespaces)])
 }
 
+/// Hears standard input as it comes, and stops at its end.
+func stream() async throws {
+    let inbox = Inbox(), orders = Orders()
+    Thread.detachNewThread {
+        var rest = Data()
+        while case let data = FileHandle.standardInput.availableData, !data.isEmpty {
+            rest += data
+            let whole = rest.count / 2 * 2
+            inbox.put(rest.prefix(whole).withUnsafeBytes { bytes in
+                bytes.bindMemory(to: Int16.self).map { Float(Int16(littleEndian: $0)) / 32768 }
+            })
+            rest = Data(rest.dropFirst(whole))
+        }
+        orders.stop()
+    }
+    try await transcribe(inbox, with: loadRecognizer(), following: orders)
+    say(["state": "done"])
+}
+
 func run() async throws {
     let inbox = Inbox(), orders = Orders(), microphone = Microphone()
     Thread.detachNewThread {
@@ -115,6 +136,7 @@ do {
     switch arguments.first {
     case "--prepare": _ = try await loadRecognizer()
     case "--text" where arguments.count == 2: try await write(arguments.last!)
+    case "--stream": try await stream()
     default: try await run()
     }
 } catch {

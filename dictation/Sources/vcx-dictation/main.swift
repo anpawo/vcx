@@ -3,6 +3,8 @@
 // It writes one JSON object a line: {"state": "loading", "progress": 0.4}, {"state": "listening"},
 // {"settled": "...", "live": "..."} after each pass, {"state": "done"}, {"error": "..."}.
 // `vcx-dictation <file.wav>` hears that file (16 kHz, mono) in place of the microphone.
+// `vcx-dictation --text <file.wav>` hears that file as fast as the model goes and writes only {"text": "..."}: Jarvis,
+// on his phone, sends what he said as a recording.
 // `vcx-dictation --prepare` only gets the model ready: its download, then the minute macOS takes to compile it for each
 // new build of this program.
 
@@ -13,6 +15,8 @@ import Synchronization
 /// New speech needed before the stretch is heard again.
 let passSeconds = 0.5
 let pollInterval = Duration.milliseconds(50)
+/// How much more of a recording each pass hears: longer than live, as nobody watches it being written.
+let recordingStepSeconds = 1.0
 /// A microphone left on: nothing said for this long ends the dictation.
 let silenceLimit = Duration.seconds(60)
 
@@ -62,6 +66,19 @@ func transcribe(_ inbox: Inbox, with recognizer: Recognizer, following orders: O
     }
 }
 
+func write(_ path: String) async throws {
+    let recording = try Recording(path), recognizer = try await Recognizer { _ in }
+    let step = Int(recordingStepSeconds * Double(Stretch.sampleRate))
+    var transcript = LiveTranscript(), text = "", heard = 0
+    repeat {
+        let next = min(heard + step, recording.samples.count)
+        transcript.hear(Array(recording.samples[heard..<next]))
+        heard = next
+        text += try await transcript.pass(last: heard == recording.samples.count) { try await recognizer.hear($0) }.settled
+    } while heard < recording.samples.count
+    say(["text": text.trimmingCharacters(in: .whitespaces)])
+}
+
 func run() async throws {
     let inbox = Inbox(), orders = Orders(), microphone = Microphone()
     Thread.detachNewThread {
@@ -94,7 +111,12 @@ func run() async throws {
 }
 
 do {
-    if CommandLine.arguments.dropFirst().first == "--prepare" { _ = try await loadRecognizer() } else { try await run() }
+    let arguments = CommandLine.arguments.dropFirst()
+    switch arguments.first {
+    case "--prepare": _ = try await loadRecognizer()
+    case "--text" where arguments.count == 2: try await write(arguments.last!)
+    default: try await run()
+    }
 } catch {
     say(["error": "\(error)"])
     exit(1)

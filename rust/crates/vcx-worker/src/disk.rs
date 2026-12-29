@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 
 /// Bytes as macOS counts them, so the figure matches Finder's units.
 const GB: u64 = 1_000_000_000;
-const LOW_DISK: u64 = 20 * GB;
+/// Between this and 20 GB the sweeper cleans on its own (`mac.sweeper-low`), without a word to him.
+const LOW_DISK: u64 = 10 * GB;
 /// A test worker's disk has the free bytes this file of its runtime home holds, and is never low without it.
 pub const TEST_FREE: &str = "disk-free";
 

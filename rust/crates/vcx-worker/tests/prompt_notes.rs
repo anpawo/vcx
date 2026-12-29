@@ -37,11 +37,11 @@ fn warns_the_agent_of_each_turn_started_on_a_low_disk() {
     std::fs::write(&free, "6200000000").unwrap();
     held.turn("fixture:echo low");
     let low = echoed_input(held.replica.state().unwrap(), "echo low");
-    std::fs::write(&free, "40000000000").unwrap();
+    std::fs::write(&free, "14000000000").unwrap();
     held.turn("fixture:echo room");
     held.follow(|state| user_rows(state) == 2 && answered(state));
     let room = echoed_input(held.replica.state().unwrap(), "echo room");
 
-    assert!(low.contains("Low disk: 6.2 GB free, under 20 GB."), "{low}");
+    assert!(low.contains("Low disk: 6.2 GB free, under 10 GB."), "{low}");
     assert!(!room.contains("Low disk"), "{room}");
 }

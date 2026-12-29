@@ -55,6 +55,8 @@ pub struct Config {
     pub errors_home: PathBuf,
     /// The process's watch on the network, which every session of it hears.
     pub connectivity: Rc<Connectivity>,
+    /// The free space each turn is checked against.
+    pub disk: crate::disk::Probe,
     pub cleanup: crate::cleanup::Cleanup,
     /// Told when this worker must end for its window to start another.
     pub leave: Rc<tokio::sync::Notify>,

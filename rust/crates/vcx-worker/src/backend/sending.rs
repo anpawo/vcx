@@ -95,6 +95,10 @@ impl SessionBackend {
         if let (Some(note), Some(input)) = (note, outgoing.params["input"].as_array_mut()) {
             input.push(json!({"type": "text", "text": note}));
         }
+        let low_disk = if outgoing.was_busy { None } else { self.config.disk.note() };
+        if let (Some(note), Some(input)) = (low_disk, outgoing.params["input"].as_array_mut()) {
+            input.push(json!({"type": "text", "text": note}));
+        }
         if self.recovery.borrow().is_none() {
             let consumed = generation.unwrap_or(self.session.borrow().draft_generation);
             self.consumed_generation.set(self.consumed_generation.get().max(consumed));

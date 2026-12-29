@@ -637,9 +637,9 @@ fn rows_each_model_of_a_debate_with_its_effort_tokens_and_usage(page: &Page) -> 
         {"agent": "DeepSeek web", "fiveHour": "–", "week": "3 today"}]}))?;
     page.wait("Codex's usage", |page| page.dump().is_ok_and(|dump| *chip(&dump, "usage:Astra 6.3") == json!("9% wk")))?;
 
-    let rows = page.eval("(cells => Array.from({ length: cells.length / 3 }, (_, row) => cells.slice(row * 3, row * 3 + 3)))([...document.querySelectorAll('#chips [data-group] .pill')].map(pill => pill.textContent))")?;
-    same(&rows, json!([["Fable 5.2", "0 tokens", "– wk"], ["Astra 6.3 - high", "115K tokens", "9% wk"], ["Muse web", "– tokens", "1 today"], ["DeepSeek web", "– tokens", "3 today"], ["Qwen", "– tokens", "– wk"]]), "a row per model")?;
-    let lefts = page.eval("new Set([...document.querySelectorAll('#chips [data-group] .pill')].map(pill => Math.round(pill.getBoundingClientRect().left))).size")?;
+    let rows = page.eval("[...document.querySelectorAll('#chips .cell')].reduce((rows, cell) => { if (cell.matches('[data-first]')) rows.push([]); rows.at(-1).push(cell.textContent); return rows; }, [])")?;
+    same(&rows, json!([["Fable 5.2+4", "0 tokens", "– wk"], ["Astra 6.3 - high", "115K tokens", "9% wk"], ["Muse web", "– tokens", "1 today"], ["DeepSeek web", "– tokens", "3 today"], ["Qwen", "– tokens", "– wk"]]), "a row per model")?;
+    let lefts = page.eval("new Set([...document.querySelectorAll('#chips .cell > .pill:first-child')].map(pill => Math.round(pill.getBoundingClientRect().left))).size")?;
     same(&lefts, json!(3), "the columns the pills start on")?;
     page.settle()?;
     let cut = page.eval("[...document.querySelectorAll('#chips [data-group] .pill > span')].filter(word => word.scrollWidth > word.clientWidth).map(word => word.textContent)")?;
@@ -648,6 +648,28 @@ fn rows_each_model_of_a_debate_with_its_effort_tokens_and_usage(page: &Page) -> 
     same(&bar, json!(["settings", "|", "directory", "|", "models"]), "the bar around the rows")?;
     same(&page.eval("document.querySelector('[data-chip=\"usage:Astra 6.3\"]').title")?, json!("reset Thu 18h00"), "when its week resets")?;
     same(&json!(page.posted("quota").len()), json!(2), "the quota asked once for the round and once by the Models panel as it opens")
+}
+
+fn shows_the_other_models_of_a_debate_above_the_bar_only_under_the_pointer(page: &Page) -> Result<(), String> {
+    let mut snapshot = picker_snapshot();
+    snapshot["rows"] = json!([{"id": "R1", "kind": "debate", "items": [{"id": "d1", "type": "debateRound", "text": "<<debate claude>>\nmine\n<<debate muse web>>\nsite\n<<debate qwen>>\nlocal"}]}]);
+    page.show(&snapshot)?;
+    page.settle()?;
+    let look = "(() => { const own = document.querySelector('[data-chip=model]').getBoundingClientRect(); return { \
+        seen: [...document.querySelectorAll('#chips .other[data-first] .pill')].filter(pill => { const box = pill.getBoundingClientRect(); return pill.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) && box.bottom < own.top; }).map(pill => pill.textContent), \
+        bar: [document.getElementById('chips').offsetHeight, own.left, own.top] }; })()";
+
+    let shut = page.eval(look)?;
+    page.eval("document.querySelector('#chips [data-group]').dispatchEvent(new PointerEvent('pointerenter'))")?;
+    page.settle()?;
+    let open = page.eval(look)?;
+    page.eval("document.querySelector('#chips [data-group]').dispatchEvent(new PointerEvent('pointerleave'))")?;
+    page.settle()?;
+
+    same(&shut["seen"], json!([]), "the other models at rest")?;
+    same(&open["seen"], json!(["Muse web", "Qwen"]), "the other models under the pointer")?;
+    same(&open["bar"], shut["bar"].clone(), "the bar's height and its model's place once open")?;
+    same(&page.eval(look)?, shut, "the bar once the pointer left")
 }
 
 fn opens_the_pickers_from_the_first_row_of_a_debate(page: &Page) -> Result<(), String> {
@@ -2192,7 +2214,7 @@ fn an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waitin
     ]), "the waiting answer keeps its ending alone and the Done said with a task open gives way to the task's question")
 }
 
-const TESTS: [(&str, Test); 120] = [
+const TESTS: [(&str, Test); 121] = [
     ("a removed task leaves the panel and a later update brings it back", a_removed_task_leaves_the_panel_and_a_later_update_brings_it_back),
     ("an open task's question follows an answer that asks nothing and never a waiting band", an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waiting_band),
     ("shows research steps and updates them in the right sidebar", shows_research_steps_and_updates_them_in_the_right_sidebar),
@@ -2235,6 +2257,7 @@ const TESTS: [(&str, Test); 120] = [
     ("cannot allow an empty file change", cannot_allow_an_empty_file_change),
     ("leaves a question to the question card", leaves_a_question_to_the_question_card),
     ("rows each model of a debate with its effort, tokens and usage", rows_each_model_of_a_debate_with_its_effort_tokens_and_usage),
+    ("shows the other models of a debate above the bar only under the pointer", shows_the_other_models_of_a_debate_above_the_bar_only_under_the_pointer),
     ("opens the pickers from the first row of a debate", opens_the_pickers_from_the_first_row_of_a_debate),
     ("names every model's id by one rule", names_every_models_id_by_one_rule),
     ("knows each provider as the app does", knows_each_provider_as_the_app_does),

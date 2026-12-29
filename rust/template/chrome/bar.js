@@ -17,7 +17,7 @@ const CHIP_SWAP_MS = 180;
 const UPDATE_BUBBLE_GAP_PX = 6;
 
 // The bar's chips as plain data, in the bar's order; after a debate, the model's, its tokens and its usage are
-// the first of the rows `models` holds, one per model.
+// the first of the rows `models` holds, one per model, and `count` says how many others there are.
 export function chips() {
   const meta = state.meta, list = [];
   if (state.update) list.push({ kind: 'update', glide: true, label: 'updating', text: cutWords(state.update.words || ''), fraction: state.update.fraction || 0 });
@@ -25,7 +25,8 @@ export function chips() {
   list.push({ kind: 'directory', text: directoryLabel(meta), color: COLORS.directory });
   const model = { kind: 'model', text: modelStatus(meta), color: COLORS.model, loading: modelLoading(meta), ...pickedModel() };
   const tokens = contextChip(meta), usage = showsUsage(meta) ? usageChip(meta) : null, others = [...debateModels()];
-  if (others.length) list.push({ kind: 'models', rows: [[model, tokens, usage || { kind: 'usage', text: `${NO_FIGURE} wk`, color: COLORS.plain }], ...others.map(([name, turn]) => debateRow(name, turn))] });
+  const count = { kind: 'count', text: `+${others.length}`, title: `${others.length + 1} models`, color: COLORS.plain };
+  if (others.length) list.push({ kind: 'models', rows: [[model, tokens, usage || { kind: 'usage', text: `${NO_FIGURE} wk`, color: COLORS.plain }], ...others.map(([name, turn]) => debateRow(name, turn))], count });
   else list.push(model);
   if (meta.activeMode && meta.activeMode !== 'bypass') list.push({ kind: 'mode', text: 'ask', color: COLORS.mode });
   const counts = state.agentCounts || {}, agents = state.agents || [];
@@ -121,35 +122,34 @@ function separator(kind) {
   return shown.separators.get(kind);
 }
 
-// One line per model, its pills joined by a rule that ends where the next column starts; a new line opens its height
-// as it fades in, so the message box glides up instead of jumping.
+function newModels() {
+  const node = make('div');
+  node.addEventListener('pointerenter', () => node.toggleAttribute('data-open', true));
+  node.addEventListener('pointerleave', () => node.toggleAttribute('data-open', false));
+  return node;
+}
+
+// One line per model, its pills joined by a rule that ends where the next column starts. The bar shows the session's
+// own; the others wait above it, unseen but in the same columns, so nothing moves sideways as they open.
 function drawModels(spec) {
-  const known = shown.chips.get(spec.kind), node = known ? known.node : make('div');
+  const node = shown.chips.get(spec.kind)?.node || newModels();
   node.dataset.group = spec.kind;
-  const cells = spec.rows.flatMap(row => row.map((chip, index) => {
+  node.style.setProperty('--others', spec.rows.length - 1);
+  const count = drawChip(spec.count);
+  const cells = spec.rows.flatMap((row, line) => row.map((chip, index) => {
     const pill = drawChip(chip);
     pill.style.order = pill.style.marginRight = '';
     if (pill.parentElement?.classList.contains('cell')) return pill.parentElement;
-    const cell = make('div', 'cell');
+    const cell = make('div', line ? 'cell other' : 'cell');
+    cell.toggleAttribute('data-first', index === 0);
     cell.append(pill);
+    if (!line && !index) cell.append(count);
     if (index < row.length - 1) cell.append(make('i', 'rule'));
     return cell;
   }));
-  const entering = shown.kinds ? cells.filter(cell => !node.contains(cell)) : [];
   if (cells.length !== node.children.length || cells.some((cell, index) => node.children[index] !== cell)) node.replaceChildren(...cells);
   shown.chips.set(spec.kind, { node });
-  return { node, entering };
-}
-
-function openRows(cells) {
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const closed = still ? { opacity: 0 } : { opacity: 0, height: 0, marginTop: 0, overflow: 'clip' };
-  for (const cell of cells) {
-    // The session's own pills were in the bar already: only the other models' lines open.
-    if (!cell.firstElementChild.dataset.chip.includes(':')) continue;
-    const open = still ? { opacity: 1 } : { opacity: 1, height: `${cell.offsetHeight}px`, marginTop: getComputedStyle(cell).marginTop, overflow: 'clip' };
-    cell.animate([closed, open], { duration: CHIP_SLIDE_MS, easing: 'ease-out' });
-  }
+  return node;
 }
 
 let barObserver = null, barWidth = 0;
@@ -202,7 +202,7 @@ function packBar() {
 // A "|" between chips, after the update, before the others.
 function barNodes(list, models) {
   return list.flatMap(spec => {
-    const chip = spec.rows ? models.node : drawChip(spec);
+    const chip = spec.rows ? models : drawChip(spec);
     if (spec.kind === 'settings') return [chip];
     return CHIP_SIDES[spec.kind] < 0 ? [chip, separator(spec.kind)] : [separator(spec.kind), chip];
   });
@@ -218,7 +218,7 @@ function slide(node, side, entering) {
 
 // A chip that goes leaves its place at once and fades over it as the others glide to their new places.
 export function drawBar() {
-  const bar = $('chips'), list = chips(), kinds = new Set(list.flatMap(spec => [spec, ...(spec.rows || []).flat()]).map(spec => spec.kind)), before = shown.kinds;
+  const bar = $('chips'), list = chips(), kinds = new Set(list.flatMap(spec => [spec, ...(spec.rows ? [...spec.rows.flat(), spec.count] : [])]).map(spec => spec.kind)), before = shown.kinds;
   const placed = new Map([...bar.children].map(node => [node, { left: node.offsetLeft, top: node.offsetTop }]));
   const leaving = [];
   for (const [kind, known] of [...shown.chips]) {
@@ -240,7 +240,6 @@ export function drawBar() {
   // app.js still draws its own chips into the bar on each state; they are replaced until it stops.
   if (wanted.length !== bar.children.length || wanted.some((node, index) => bar.children[index] !== node)) bar.replaceChildren(...wanted);
   packBar();
-  if (models) openRows(models.entering);
   for (const [node, side] of leaving) slide(node, side, false).finished.then(() => node.remove(), () => {});
   const moved = before && (leaving.length > 0 || list.some(spec => CHIP_SIDES[spec.kind] && !before.has(spec.kind)));
   shown.kinds = kinds;

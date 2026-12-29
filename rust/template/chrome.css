@@ -70,7 +70,7 @@ body:has(#notice:not([hidden])) #empty { visibility: hidden; }
 
 /* The status bar: each chip's words in its colour on that colour at 8 % over white, small
    corners, no border, lifted by a soft shadow, in 10.5 px monospaced type. */
-#chips { position: relative; align-items: center; gap: 6px 12px; overflow: clip; padding: 8px; margin: 0 -8px -8px; }
+#chips { position: relative; align-items: center; gap: 6px 12px; overflow: clip visible; padding: 8px 20px; margin: 0 -20px -8px; width: calc(100% + 24px); }
 #chips > * { flex: none; }
 #chips .sep[hidden] { display: none; }
 #chips .sep { color: rgb(0 0 0 / .25); font: 10.5px/13px ui-monospace, "SF Mono", Menlo, monospace; }
@@ -78,16 +78,24 @@ body:has(#notice:not([hidden])) #empty { visibility: hidden; }
   font: 500 10.5px/13px ui-monospace, "SF Mono", Menlo, monospace; max-width: 100%; white-space: nowrap; }
 #chips .pill > span { display: block; overflow: hidden; text-overflow: ellipsis; }
 #chips .pill[data-chip=settings] svg { display: block; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-/* A debate's models, one line each, the pills of a column starting together. */
-#chips [data-group] { display: grid; grid-template-columns: minmax(0, auto) auto auto; max-width: 100%; }
-#chips .cell { display: flex; align-items: center; min-width: 0; }
-/* A margin, not the grid's gap: a line that opens grows it from nothing. */
-#chips .cell:nth-child(n + 4) { margin-top: 6px; }
+/* A debate's models, one line each, the pills of a column starting together. The group is as tall as the session's own
+   line, its last; the others overflow above it on a sheet, both uncovered from the bottom up under the pointer. */
+#chips [data-group] { --line: 23px; --gap: 6px; --sheet: 8px; --shadow: 20px; --above: calc(var(--others) * (var(--line) + var(--gap)) + var(--sheet));
+  position: relative; z-index: 45; display: grid; grid-template-columns: minmax(0, auto) auto auto; align-content: end; height: var(--line); max-width: 100%;
+  clip-path: inset(calc(-1 * var(--sheet)) calc(-1 * var(--shadow)) calc(-1 * var(--shadow))); transition: clip-path 250ms ease-out; }
+#chips [data-group]::before { content: ""; position: absolute; z-index: -1; inset: calc(-1 * var(--above)) calc(-1 * var(--sheet)) calc(-1 * var(--sheet)); border-radius: 10px;
+  background: #fff; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12), 0 2px 12px rgb(0 0 0 / .2); pointer-events: none; opacity: 0; transition: opacity 200ms ease-out; }
+#chips .cell { display: flex; order: 1; align-items: center; min-width: 0; height: var(--line); }
+#chips .cell[data-first] { grid-column: 1; }
+#chips .cell.other { order: 0; margin-bottom: var(--gap); visibility: hidden; pointer-events: none; opacity: 0; transition: opacity 200ms ease-out, visibility 200ms; }
+/* A picker opened from the line takes the room above it. */
+#chips [data-group]:is([data-open], :has(:focus-visible)):not(:has([aria-expanded=true])) { clip-path: inset(calc(-1 * var(--above) - var(--shadow)) calc(-1 * var(--shadow)) calc(-1 * var(--shadow)));
+  &::before { pointer-events: auto; opacity: 1; }
+  .other { visibility: visible; pointer-events: auto; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #chips [data-group] { transition: none; } #chips [data-group]::before, #chips .cell.other { transition-duration: 100ms; } }
 #chips .cell .pill { flex: 0 1 auto; min-width: 0; }
+#chips .pill[data-chip=count] { flex: none; margin-left: 6px; }
 #chips .rule { flex: 1 0 auto; width: 14px; height: 1px; margin: 0 6px; background: rgb(0 0 0 / .25); }
-/* The other pills stay on the first line's height. */
-#chips:has([data-group]) { align-items: flex-start; }
-#chips:has([data-group]) .sep { line-height: 23px; }
 #chips .pill:not(.glide) { --fill: color-mix(in srgb, var(--tint) 8%, white) !important; color: var(--tint); }
 #chips button.pill { cursor: pointer; transition: background-color var(--dur, 300ms) ease-out, scale 80ms ease-out; }
 #chips button.pill:focus-visible { outline: 2px solid #4c90f0; outline-offset: 1px; }

@@ -122,6 +122,18 @@ document.addEventListener('keydown', event => {
     input.focus();
   } else if (event.altKey && event.key.length === 1) input.focus();
 });
+// Scribe, his dictation app, starts the text it pastes here with this character, which shows nowhere: his own words go in
+// as typed ones would, whatever has the focus, never folded, a space apart from what is already in the composer.
+const DICTATED_MARK = '\u2063';
+document.addEventListener('paste', event => {
+  const text = event.clipboardData ? event.clipboardData.getData('text/plain') : '';
+  if (!text.startsWith(DICTATED_MARK)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!editable(event.target)) input.focus();
+  const apart = document.activeElement === input && /\S$/.test(input.value.slice(0, input.selectionStart));
+  document.execCommand('insertText', false, (apart ? ' ' : '') + text.slice(DICTATED_MARK.length));
+}, true);
 // ⌘V goes to the menu, whose Paste reaches the page on whatever has the focus: outside anything editable, it lands in
 // the composer, folded or attached as a paste there is.
 document.addEventListener('paste', event => {

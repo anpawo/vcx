@@ -603,6 +603,16 @@ fn folds_a_long_paste_into_a_chip_and_sends_its_text(page: &Page) -> Result<(), 
     check(sent["draft"][1] == json!({"type": "paste", "text": LONG_PASTE, "number": 1}), format!("draft {}", sent["draft"]))
 }
 
+fn writes_text_scribe_dictated_as_typed_text(page: &Page) -> Result<(), String> {
+    page.keys("see")?;
+    page.value("see")?;
+
+    page.paste(&format!("\u{2063}{LONG_PASTE}"), false)?;
+
+    let state = page.value(&format!("see {LONG_PASTE}"))?;
+    check(state["chips"] == json!([]), format!("chips {}", state["chips"]))
+}
+
 fn leaves_a_short_paste_to_webkit(page: &Page) -> Result<(), String> {
     let folded = page.paste("short", false)?;
 
@@ -1639,7 +1649,7 @@ fn the_caret_travels_with_the_words_swept_in(page: &Page) -> Result<(), String> 
     check(place("from") < place("end") - 50.0 && (place("to") - place("end")).abs() < 2.0 && trip["own"] == "rgba(0, 0, 0, 0)", format!("{trip}"))
 }
 
-const TESTS: [(&str, Test); 83] = [
+const TESTS: [(&str, Test); 84] = [
     ("writes at the caret what he dictates and corrects it as he speaks", writes_at_the_caret_what_he_dictates_and_corrects_it_as_he_speaks),
     ("sweeps in only the words a pass adds or corrects", sweeps_in_only_the_words_a_pass_adds_or_corrects),
     ("the caret travels with the words swept in", the_caret_travels_with_the_words_swept_in),
@@ -1669,6 +1679,7 @@ const TESTS: [(&str, Test); 83] = [
     ("offers no inline predictions in the composer", offers_no_inline_predictions_in_the_composer),
     ("keeps quotes and dashes as typed", keeps_quotes_and_dashes_as_typed),
     ("folds a long paste into a chip and sends its text", folds_a_long_paste_into_a_chip_and_sends_its_text),
+    ("writes text Scribe dictated as typed text", writes_text_scribe_dictated_as_typed_text),
     ("leaves a short paste to WebKit", leaves_a_short_paste_to_webkit),
     ("Tab right after a folded paste puts its text back", tab_right_after_a_folded_paste_puts_its_text_back),
     ("Option-Delete takes a paste token and its blank in one go", option_delete_takes_a_paste_token_and_its_blank_in_one_go),

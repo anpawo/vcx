@@ -201,7 +201,7 @@ body { display: flex; flex-direction: column; }
 .prose p.answer.waiting { --band: var(--waiting-band); }
 /* Each as a session card: a light, see-through wash of its colour inside an edge of that colour, its soft lift. */
 .prose p.answer:is(.short, .done, .next, .waiting) { border: 1px solid var(--band); border-radius: var(--card-radius); background: color-mix(in srgb, var(--band) 12%, transparent); box-shadow: var(--lift); }
-/* A click reads the band aloud: its wash deepens under the pointer, and more while it is said. */
+/* A ⌘ click reads the band aloud: its wash deepens under the pointer, and more while it is said. */
 .prose p.answer { cursor: pointer; transition: background-color 250ms ease-out; }
 .prose p.answer:hover { background-color: color-mix(in srgb, var(--band) 18%, transparent); }
 .prose p.answer.saying { background-color: color-mix(in srgb, var(--band) 32%, transparent); }

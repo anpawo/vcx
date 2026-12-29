@@ -995,25 +995,28 @@ fn copies_a_code_block_through_the_core_and_shows_it_was_copied(page: &Page) -> 
     check(source == FromPage::Copy { text: "# Plan\n\n```js\nx()\n```\n".into() }, format!("a Markdown block copies its source: {source:?}"))
 }
 
-fn reads_an_answer_band_aloud_on_a_click_and_stops_on_a_second_one(page: &Page) -> Result<(), String> {
+fn reads_an_answer_band_aloud_on_a_command_click_only_and_stops_on_any_click(page: &Page) -> Result<(), String> {
     page.show(json!({"rows": [user("R1", "ship"), assistant("R2", "⟶ Fixed.\n\n⟶ Next: je lance `cargo test`, puis https://c.d/2 ?", true)]}))?;
     let saying = "document.querySelectorAll('p.answer.saying').length";
-    let untouched = page.posted("speak").len();
+    let command_click = || page.click_with("p.answer.next code", objc2_app_kit::NSEventModifierFlags::Command, 1);
 
     page.click("p.answer.next code")?;
+    let unmarked = page.eval(saying)?;
+    let untouched = page.posted("speak").len();
+    command_click()?;
     let asked = page.heard("speak")?;
     let marked = page.eval(saying)?;
     page.click("p.answer.next code")?;
     page.wait("the stop", |page| page.posted("speak").len() == 2)?;
     let stopped = page.heard("speak")?;
     let cleared = page.eval(saying)?;
-    page.click("p.answer.next code")?;
+    command_click()?;
     page.eval("vcx.receive({type: 'speech', id: 1})")?;
     let stale = page.eval(saying)?;
     page.eval("vcx.receive({type: 'speech', id: 2})")?;
     let over = page.eval(saying)?;
 
-    check(untouched == 0, "a band spoke with no click")?;
+    check(untouched == 0 && unmarked == 0, "a band spoke on a plain click")?;
     check(asked == FromPage::Speak { id: 1, text: Some("je lance cargo test, puis ?".into()) }, format!("the click asked {asked:?}"))?;
     check(stopped == FromPage::Speak { id: 1, text: None }, format!("the second click asked {stopped:?}"))?;
     check([&marked, &cleared, &stale, &over] == [&json!(1), &json!(0), &json!(1), &json!(0)], format!("bands marked: {marked}, {cleared}, {stale}, {over}"))
@@ -1389,7 +1392,7 @@ const TESTS: [(&str, Test); 54] = [
     ("greys_out_the_find_arrows_while_nothing_matches", greys_out_the_find_arrows_while_nothing_matches),
     ("hands_each_link_to_the_core_which_opens_only_what_is_safe", hands_each_link_to_the_core_which_opens_only_what_is_safe),
     ("copies_a_code_block_through_the_core_and_shows_it_was_copied", copies_a_code_block_through_the_core_and_shows_it_was_copied),
-    ("reads_an_answer_band_aloud_on_a_click_and_stops_on_a_second_one", reads_an_answer_band_aloud_on_a_click_and_stops_on_a_second_one),
+    ("reads_an_answer_band_aloud_on_a_command_click_only_and_stops_on_any_click", reads_an_answer_band_aloud_on_a_command_click_only_and_stops_on_any_click),
     ("clears_a_code_blocks_copied_mark_once_the_pointer_leaves_it", clears_a_code_blocks_copied_mark_once_the_pointer_leaves_it),
     ("copies_the_previewed_picture_on_a_click_and_shows_it_was_copied", copies_the_previewed_picture_on_a_click_and_shows_it_was_copied),
     ("copies_a_cell_on_command_click_and_its_row_on_command_double_click", copies_a_cell_on_command_click_and_its_row_on_command_double_click),

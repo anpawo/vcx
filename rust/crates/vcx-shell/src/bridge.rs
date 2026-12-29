@@ -54,7 +54,7 @@ pub enum FromPage {
     Copy { text: String },
     /// The previewed picture, by the file its `vcx://image/` address was given for.
     CopyImage { path: PathBuf },
-    /// A click on an answer band: its words to read aloud, or none to stop. The page's `id` names it in the answer.
+    /// A ⌘ click on an answer band: its words to read aloud, or none to stop. The page's `id` names it in the answer.
     Speak { id: u64, text: Option<String> },
     /// The composer's own requests (`draft`, `files`, `image`, `sendNow`), the whole message.
     Composer(Value),

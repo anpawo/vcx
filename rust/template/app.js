@@ -194,7 +194,7 @@ document.addEventListener('click', event => {
   } else if (question && !event.target.closest('.paste-attachment') && !String(getSelection())) {
     toggleQuestion(question);
   } else if (band && !String(getSelection())) {
-    sayBand(band);
+    sayBand(band, event.metaKey);
   } else if (event.target.closest('#preview')) {
     closePreview();
   } else if (event.target.closest('#latest')) {

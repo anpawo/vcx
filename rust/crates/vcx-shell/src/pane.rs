@@ -84,7 +84,7 @@ pub enum Note {
     /// The popup of a linked session's chat opened or shut.
     LinkedChat { session: String, open: bool },
     LinkedSend { session: String, text: String },
-    /// An answer band clicked: read it aloud, or stop with no text.
+    /// An answer band ⌘ clicked: read it aloud, or stop with no text.
     Speak { id: u64, text: Option<String> },
     /// The background list's Clear button.
     ClearBackground,

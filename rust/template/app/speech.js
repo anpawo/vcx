@@ -1,4 +1,4 @@
-// A click on an answer band reads it aloud (`vcx-app/src/speech.rs`), a second one stops it.
+// A ⌘ click on an answer band reads it aloud (`vcx-app/src/speech.rs`), any click on it then stops it.
 
 import { post } from './page.js';
 
@@ -18,12 +18,13 @@ function mark(next) {
   said?.band.classList.add('saying');
 }
 
-export function sayBand(band) {
+export function sayBand(band, commanded) {
   if (said?.band === band) {
     post({ type: 'speak', id: said.id });
     mark(null);
     return;
   }
+  if (!commanded) return;
   const text = words(band);
   if (!text) return;
   mark({ band, id: ++clicks });

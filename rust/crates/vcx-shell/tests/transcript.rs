@@ -1022,6 +1022,24 @@ fn reads_an_answer_band_aloud_on_a_command_click_only_and_stops_on_any_click(pag
     check([&marked, &cleared, &stale, &over] == [&json!(1), &json!(0), &json!(1), &json!(0)], format!("bands marked: {marked}, {cleared}, {stale}, {over}"))
 }
 
+fn shows_a_band_as_clickable_only_while_command_is_held_or_it_is_said(page: &Page) -> Result<(), String> {
+    page.show(json!({"rows": [user("R1", "ship"), assistant("R2", "⟶ Fixed.\n\n⟶ Next: ship it?", true)]}))?;
+
+    let cursors = page.eval(r#"(() => {
+      const band = document.querySelector('p.answer.next'), cursor = () => getComputedStyle(band).cursor;
+      const key = (type, metaKey) => document.body.dispatchEvent(new KeyboardEvent(type, {key: 'Meta', metaKey, bubbles: true}));
+      const move = metaKey => band.dispatchEvent(new PointerEvent('pointermove', {metaKey, bubbles: true}));
+      const seen = [cursor()];
+      for (const step of [() => key('keydown', true), () => key('keyup', false), () => move(true), () => move(false), () => key('keydown', true), () => dispatchEvent(new Event('blur')), () => band.classList.add('saying')]) {
+        step();
+        seen.push(cursor());
+      }
+      return seen.map(name => name === 'pointer');
+    })()"#)?;
+
+    check(cursors == json!([false, true, false, true, false, true, false, true]), format!("the hand showed {cursors}"))
+}
+
 fn clears_a_code_blocks_copied_mark_once_the_pointer_leaves_it(page: &Page) -> Result<(), String> {
     page.show(json!({"rows": [user("R1", "code"), assistant("R2", "```sh\necho \"hi\"\n```", true)]}))?;
     let marked = "document.querySelector('figure.code button.copy').classList.contains('copied')";
@@ -1351,7 +1369,7 @@ fn finds_a_match_in_a_section_far_from_the_view_and_lands_on_it(page: &Page) -> 
 
 type Test = fn(&Page) -> Result<(), String>;
 
-const TESTS: [(&str, Test); 54] = [
+const TESTS: [(&str, Test); 55] = [
     ("leaves_the_answer_in_place_when_the_question_s_hook_arrives_mid_turn", leaves_the_answer_in_place_when_the_question_s_hook_arrives_mid_turn),
     ("streams_the_first_chunk_in_the_chat_before_any_tool_starts", streams_the_first_chunk_in_the_chat_before_any_tool_starts),
     ("keeps_the_actions_on_the_left_of_the_hooks_and_above_them_in_the_popup", keeps_the_actions_on_the_left_of_the_hooks_and_above_them_in_the_popup),
@@ -1393,6 +1411,7 @@ const TESTS: [(&str, Test); 54] = [
     ("hands_each_link_to_the_core_which_opens_only_what_is_safe", hands_each_link_to_the_core_which_opens_only_what_is_safe),
     ("copies_a_code_block_through_the_core_and_shows_it_was_copied", copies_a_code_block_through_the_core_and_shows_it_was_copied),
     ("reads_an_answer_band_aloud_on_a_command_click_only_and_stops_on_any_click", reads_an_answer_band_aloud_on_a_command_click_only_and_stops_on_any_click),
+    ("shows_a_band_as_clickable_only_while_command_is_held_or_it_is_said", shows_a_band_as_clickable_only_while_command_is_held_or_it_is_said),
     ("clears_a_code_blocks_copied_mark_once_the_pointer_leaves_it", clears_a_code_blocks_copied_mark_once_the_pointer_leaves_it),
     ("copies_the_previewed_picture_on_a_click_and_shows_it_was_copied", copies_the_previewed_picture_on_a_click_and_shows_it_was_copied),
     ("copies_a_cell_on_command_click_and_its_row_on_command_double_click", copies_a_cell_on_command_click_and_its_row_on_command_double_click),

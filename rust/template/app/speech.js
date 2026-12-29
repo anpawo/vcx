@@ -18,6 +18,11 @@ function mark(next) {
   said?.band.classList.add('saying');
 }
 
+// ⌘ held, for the bands' cursor and wash. The pointer tells it too: a ⌘ pressed or let go in another app sends no key here.
+const commandHeld = held => document.documentElement.classList.toggle('command-held', held);
+for (const type of ['keydown', 'keyup', 'pointermove']) document.addEventListener(type, event => commandHeld(event.metaKey), true);
+window.addEventListener('blur', () => commandHeld(false));
+
 export function sayBand(band, commanded) {
   if (said?.band === band) {
     post({ type: 'speak', id: said.id });

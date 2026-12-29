@@ -201,10 +201,11 @@ body { display: flex; flex-direction: column; }
 .prose p.answer.waiting { --band: var(--waiting-band); }
 /* Each as a session card: a light, see-through wash of its colour inside an edge of that colour, its soft lift. */
 .prose p.answer:is(.short, .done, .next, .waiting) { border: 1px solid var(--band); border-radius: var(--card-radius); background: color-mix(in srgb, var(--band) 12%, transparent); box-shadow: var(--lift); }
-/* A ⌘ click reads the band aloud: its wash deepens under the pointer, and more while it is said. */
-.prose p.answer { cursor: pointer; transition: background-color 250ms ease-out; }
-.prose p.answer:hover { background-color: color-mix(in srgb, var(--band) 18%, transparent); }
-.prose p.answer.saying { background-color: color-mix(in srgb, var(--band) 32%, transparent); }
+/* A ⌘ click reads the band aloud: its wash deepens under the pointer once a click would act (⌘ held, or it is being said), and more while it is said. */
+.prose p.answer { transition: background-color 250ms ease-out; }
+:is(.command-held .prose p.answer, .prose p.answer.saying) { cursor: pointer; }
+.command-held .prose p.answer:hover { background-color: color-mix(in srgb, var(--band) 18%, transparent); }
+.prose p.answer.saying, .command-held .prose p.answer.saying:hover { background-color: color-mix(in srgb, var(--band) 32%, transparent); }
 
 /* The next task's question under an answer that asks nothing: the Next colour, outlined, so it never reads as the answer's own ending. */
 .prose p.answer.task { --band: var(--next-band); border: 1px dashed var(--band); border-radius: var(--card-radius); font-weight: 400; }

@@ -7,6 +7,7 @@ pub(crate) mod handoff;
 pub(crate) mod linked;
 mod notes;
 mod opening;
+mod raising;
 mod report;
 mod resting;
 mod restoring;
@@ -91,6 +92,8 @@ pub enum AppEvent {
     PageAnchor(u64, String),
     /// A window's page is back where it was scrolled before the update.
     Scrolled(u64),
+    /// The window drawing itself before it comes up had its time.
+    RaiseDue(u64),
 }
 
 pub(crate) struct Win {
@@ -163,6 +166,12 @@ pub(crate) struct App {
     restore_desktops: HashMap<u64, usize>,
     /// From a worker revision's arrival to the page saying it drew it, for every patch of every window.
     delays: Vec<Duration>,
+    /// The window drawing itself before it comes up, and since when (`raising`).
+    rising: Option<(u64, Instant)>,
+    /// How long each window took to draw itself before it came up, for the report.
+    raises: Vec<Duration>,
+    /// The memory and disk levels last read, for a page about to come up.
+    machine_levels: Value,
     pub queue: Vec<Queued>,
     /// Windows that asked to close themselves, by session id, with when they asked.
     pub closing: Vec<(String, Instant)>,
@@ -292,6 +301,9 @@ pub fn run(options: Options) -> Result<Infallible, String> {
         focused: None,
         restore_desktops: HashMap::new(),
         delays: Vec::new(),
+        rising: None,
+        raises: Vec::new(),
+        machine_levels: Value::Null,
         queue: Vec::new(),
         closing: Vec::new(),
         report: None,
@@ -473,6 +485,11 @@ impl App {
                 if let Some(win) = self.windows.get(&key) {
                     win.pane.to_page(&message);
                 }
+                self.machine_levels = json!({"type": "machine", "ram": message["ram"], "disk": message["disk"], "details": null});
+                None
+            }
+            AppEvent::RaiseDue(key) => {
+                self.raise_ready(key);
                 None
             }
             AppEvent::Chosen(key, path) => {

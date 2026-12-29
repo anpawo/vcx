@@ -62,6 +62,8 @@ pub enum Note {
     Title(String),
     /// A click on another session's task card: bring that window up, its task bar scrolled as far as the clicked one.
     Focus(String, f64),
+    /// The page has drawn itself for its window to come up.
+    Drawn,
     /// A chart's `vcx.open`: bring that session's window up, or resume it in a new one in that folder.
     Reopen { session: String, cwd: String },
     /// A click on a message to or from another session: bring that session's window or terminal up.
@@ -377,6 +379,7 @@ impl Pane {
             FromPage::Title { text } => vec![Note::Title(text)],
             FromPage::ClearBackground => vec![Note::ClearBackground],
             FromPage::Focus { id, scroll } => vec![Note::Focus(id, scroll)],
+            FromPage::Drawn => vec![Note::Drawn],
             // A check never brings up another window.
             FromPage::FocusPeer { pid, started_at } => {
                 if self.quiet {

@@ -22,6 +22,7 @@ import { ordered } from './chrome/fallback.js';
 import { drawKeys, pickShortcut } from './chrome/shortcuts.js';
 import { drawLogin, loginPanel } from './chrome/login.js';
 import { showNotice } from './chrome/notices.js';
+import { drawForRaise, landsOnReturn } from './chrome/raise.js';
 import { drawLinked, linkedDump, linkedPeek } from './chrome/linked.js';
 import { linkedQuestions } from './chrome/linked-questions.js';
 import { chatDump, chatPopup, takeChat } from './chrome/linked-chat.js';
@@ -225,11 +226,13 @@ function dump() {
 }
 
 place();
+landsOnReturn();
 const inner = window.vcx.receive;
 window.vcx.receive = message => {
   take(message);
   inner(message);
   draw();
+  if (message.type === 'raise') drawForRaise();
 };
 document.addEventListener('click', close);
 document.addEventListener('click', () => keysPanel.picked && pickShortcut(null));

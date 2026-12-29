@@ -45,6 +45,7 @@ impl App {
             Note::Shown(_) => self.shown(key),
             Note::Title(text) => win.window.set_title(&text),
             Note::Focus(id, scroll) => self.bring(&id, Some(scroll)),
+            Note::Drawn => self.raise_ready(key),
             // A check never opens a panel.
             Note::ChooseDirectory if self.windowless => {}
             Note::ChooseDirectory => {

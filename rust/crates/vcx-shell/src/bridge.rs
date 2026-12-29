@@ -65,6 +65,8 @@ pub enum FromPage {
     Title { text: String },
     /// Another window's card in the task bar, and how far the clicked bar is scrolled.
     Focus { id: String, scroll: f64 },
+    /// The page asked to get ready to come up (`raise`) has drawn itself as it now stands.
+    Drawn,
     /// The line of a message to or from another session: its agent's process and when that started.
     FocusPeer { pid: i64, started_at: f64 },
     /// A chart's `vcx.open`: the session to bring up or resume, and the folder it resumes in.
@@ -135,6 +137,7 @@ pub fn parse(body: &str) -> Option<FromPage> {
         "command" => Some(FromPage::Command { text: text("text")? }),
         "title" => Some(FromPage::Title { text: text("text")? }),
         "focus" => Some(FromPage::Focus { id: text("id")?, scroll: message.get("scroll").and_then(Value::as_f64).unwrap_or_default() }),
+        "drawn" => Some(FromPage::Drawn),
         "focusPeer" => Some(FromPage::FocusPeer { pid: message.get("pid")?.as_i64().filter(|pid| *pid > 0)?, started_at: message.get("startedAt")?.as_f64()? }),
         "chartOpen" => Some(FromPage::Reopen { session: text("session").filter(|session| is_session(session))?, cwd: text("cwd").unwrap_or_default() }),
         "quota" => Some(FromPage::Quota),
@@ -375,7 +378,7 @@ mod tests {
     fn reads_the_composer_and_chrome_messages() {
         let bodies = [
             r#"{"type":"send","text":"hi","images":["/tmp/a.png"],"draft":[],"generation":4}"#, r#"{"type":"sendNow"}"#, r#"{"type":"command","text":"/model claude opus high"}"#,
-            r#"{"type":"title","text":"Fix the bar"}"#, r#"{"type":"focus","id":"A1","scroll":120}"#, r#"{"type":"focusPeer","pid":42,"startedAt":1700000000000}"#, r#"{"type":"quota"}"#, r#"{"type":"machine","open":true}"#, r#"{"type":"refresh","what":"usage"}"#, r#"{"type":"chooseDirectory"}"#, r#"{"type":"settings"}"#,
+            r#"{"type":"title","text":"Fix the bar"}"#, r#"{"type":"focus","id":"A1","scroll":120}"#, r#"{"type":"drawn"}"#, r#"{"type":"focusPeer","pid":42,"startedAt":1700000000000}"#, r#"{"type":"quota"}"#, r#"{"type":"machine","open":true}"#, r#"{"type":"refresh","what":"usage"}"#, r#"{"type":"chooseDirectory"}"#, r#"{"type":"settings"}"#,
             r#"{"type":"shortcut","id":"find","keys":"cmd+j"}"#,
             r#"{"type":"chartOpen","session":"native:R1","cwd":"/tmp"}"#,
         ];
@@ -388,6 +391,7 @@ mod tests {
             FromPage::Command { text: "/model claude opus high".into() },
             FromPage::Title { text: "Fix the bar".into() },
             FromPage::Focus { id: "A1".into(), scroll: 120.0 },
+            FromPage::Drawn,
             FromPage::FocusPeer { pid: 42, started_at: 1_700_000_000_000.0 },
             FromPage::Quota,
             FromPage::Machine { open: true },

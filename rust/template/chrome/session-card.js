@@ -51,7 +51,6 @@ export function paintCard(card, entry) {
   paintAge(card);
 }
 
-setInterval(() => {
-  if (document.hidden) return;
-  document.querySelectorAll('#tasks .card, #background .head').forEach(paintAge);
-}, AGE_TICK_MS);
+export const paintAges = () => document.querySelectorAll('#tasks .card, #background .head').forEach(paintAge);
+
+setInterval(() => document.hidden || paintAges(), AGE_TICK_MS);

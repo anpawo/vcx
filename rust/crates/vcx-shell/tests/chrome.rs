@@ -1378,6 +1378,28 @@ fn changes_the_task_list_of_a_hidden_window_without_motion(page: &Page) -> Resul
     same(&page.eval("document.querySelectorAll('#tasks [data-ghost]').length")?, json!(0), "the cards left fading out")
 }
 
+// The test window draws no frames, as a covered one: what waits on a frame is run by hand.
+fn lands_what_waited_and_says_it_is_drawn_before_its_window_comes_up(page: &Page) -> Result<(), String> {
+    page.show(&demo()?)?;
+    page.eval("[window.frames_asked = [], window.real_frame = requestAnimationFrame, window.requestAnimationFrame = step => frames_asked.push(step)].length")?;
+    page.deliver(json!({"type": "background", "sessions": [{"sessionId": "B1", "name": "Nightly", "state": "working", "since": 1}]}))?;
+    let ending = "document.getAnimations().filter(motion => motion.playState === 'running' && motion.effect.getComputedTiming().endTime !== Infinity).length";
+    let waiting = page.eval(ending)?;
+
+    page.deliver(json!({"type": "raise"}))?;
+    let left = page.eval(ending)?;
+    page.eval("frames_asked.splice(0).forEach(step => step())")?;
+    let early = page.posted("drawn").len();
+    page.eval("frames_asked.splice(0).forEach(step => step())")?;
+    let told = page.wait_post("drawn");
+    page.eval("(window.requestAnimationFrame = real_frame, true)")?;
+
+    check(waiting.as_u64().is_some_and(|count| count > 0), "no motion was waiting")?;
+    same(&left, json!(0), "the motions left to play")?;
+    same(&json!(early), json!(0), "told before the frame was drawn")?;
+    told.map(drop)
+}
+
 // A session that starts or ends a turn changes one card's colour: the bar keeps its cards, so it neither jumps nor
 // flashes its scroll bar under the pointer.
 fn repaints_the_task_cards_in_place_when_only_a_state_changes(page: &Page) -> Result<(), String> {
@@ -2214,7 +2236,7 @@ fn an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waitin
     ]), "the waiting answer keeps its ending alone and the Done said with a task open gives way to the task's question")
 }
 
-const TESTS: [(&str, Test); 122] = [
+const TESTS: [(&str, Test); 123] = [
     ("a removed task leaves the panel and a later update brings it back", a_removed_task_leaves_the_panel_and_a_later_update_brings_it_back),
     ("an open task's question follows an answer that asks nothing and never a waiting band", an_open_tasks_question_follows_an_answer_that_asks_nothing_and_never_a_waiting_band),
     ("shows research steps and updates them in the right sidebar", shows_research_steps_and_updates_them_in_the_right_sidebar),
@@ -2300,6 +2322,7 @@ const TESTS: [(&str, Test); 122] = [
     ("scrolls the task bar under the wheel from the page", scrolls_the_task_bar_under_the_wheel_from_the_page),
     ("keeps the task bar scrolled where it was when a card brings up its window", keeps_the_task_bar_scrolled_where_it_was_when_a_card_brings_up_its_window),
     ("changes the task list of a hidden window without motion", changes_the_task_list_of_a_hidden_window_without_motion),
+    ("lands what waited and says it is drawn before its window comes up", lands_what_waited_and_says_it_is_drawn_before_its_window_comes_up),
     ("repaints the task cards in place when only a state changes", repaints_the_task_cards_in_place_when_only_a_state_changes),
     ("centers distinct errors over the chat until dismissed", centers_distinct_errors_over_the_chat_until_dismissed),
     ("says under a problem and a lost link what happened", says_under_a_problem_and_a_lost_link_what_happened),

@@ -175,15 +175,7 @@ impl App {
         if let Some(top) = scroll {
             win.pane.to_page(&json!({"type": "tasksScroll", "top": top}));
         }
-        self.wake(key);
-        let win = &self.windows[&key];
-        if !self.windowless {
-            win.window.set_minimized(false);
-            win.window.set_visible(true);
-            win.window.set_focus();
-        }
-        self.focused = Some(key);
-        self.schedule_publish();
+        self.raise(key);
     }
 
     /// Brings up the window showing `session`, else the terminal running it; false when neither does.

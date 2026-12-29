@@ -81,7 +81,7 @@ impl SessionBackend {
                 Object::new()
             }
             "refreshTodos" => {
-                self.session.borrow_mut().settle_todos();
+                self.settle_todos();
                 Object::new()
             }
             "refreshCapabilities" => {

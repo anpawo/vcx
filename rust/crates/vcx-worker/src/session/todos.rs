@@ -29,8 +29,12 @@ pub(super) struct Unsettled {
 }
 
 impl Session {
-    pub fn settle_todos(&mut self) {
+    /// Whether a task ended with its todo.
+    pub fn settle_todos(&mut self) -> bool {
+        let count = |session: &Self| session.items.values().filter_map(|item| item.get(TODOS_DONE)?.as_array()).map(Vec::len).sum::<usize>();
+        let before = count(self);
         self.unsettled_todos();
+        count(self) > before
     }
 
     /// Settles the todos; those that stay for the agent to look at.

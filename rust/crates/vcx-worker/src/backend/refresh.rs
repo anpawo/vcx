@@ -103,6 +103,14 @@ impl SessionBackend {
         });
     }
 
+    /// A mark made between turns is saved at once: no turn's end does it.
+    pub(super) fn settle_todos(&self) {
+        let settled = self.session.borrow_mut().settle_todos();
+        if settled {
+            self.save();
+        }
+    }
+
     /// Each minute while a frontend is attached, the todos, the usage and the repository are read again;
     /// the loop ends with the session.
     pub(super) fn refresh_periodically(self: &Rc<Self>) {
@@ -119,7 +127,7 @@ impl SessionBackend {
                 }
                 let refreshing = Rc::clone(&backend);
                 backend.detach(async move {
-                    refreshing.session.borrow_mut().settle_todos();
+                    refreshing.settle_todos();
                     refreshing.refresh_usage(false).await;
                     refreshing.refresh_repository().await;
                 });

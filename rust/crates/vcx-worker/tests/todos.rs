@@ -9,10 +9,13 @@ use vcx_conformance::peer::{Held, Peer, answered, prompt, request_for, user_rows
 use vcx_model::{SessionState, view};
 use vcx_proto::AttachRequest;
 use vcx_testkit::RustWorker;
+use vcx_worker::archive::TEST_FLAG;
 
 /// A worker whose home is its own, a session in its project `~/self/atlas`, and that project's folder.
 fn in_project(name: &str, todo: &str) -> (RustWorker, Held, PathBuf) {
     let worker = RustWorker::start_provider(Path::new(env!("CARGO_BIN_EXE_vcx-worker")), name, "claude", &vcx_testkit::fake(&["claude"]), &json!({}));
+    fs::create_dir_all(worker.directory.join("runtime")).unwrap();
+    fs::write(worker.directory.join("runtime").join(TEST_FLAG), "").unwrap();
     let folder = worker.directory.join("home/self/atlas");
     fs::create_dir_all(folder.join(".git")).unwrap();
     fs::write(folder.join("TODO.md"), todo).unwrap();
@@ -29,6 +32,12 @@ fn turn(held: &mut Held, tasks: &Value, prompts: usize) {
     held.follow(|state| user_rows(state) == prompts && answered(state));
 }
 
+/// What the files under `folder` hold, one after the other.
+fn contents(folder: &Path) -> String {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
+    entries.map(|path| if path.is_dir() { contents(&path) } else { fs::read_to_string(&path).unwrap_or_default() }).collect()
+}
+
 /// Each task's status as the page gets it.
 fn status(state: &SessionState, task: &str) -> Value {
     let page = view::full(state);
@@ -39,7 +48,7 @@ fn status(state: &SessionState, task: &str) -> Value {
 
 #[test]
 fn a_done_task_moves_its_todo_and_a_ticked_todo_marks_its_task_done() {
-    let (_worker, mut held, folder) = in_project("todos-both", "# Atlas\n\n- [ ] Write the export page: as CSV\n  with its header\n- [ ] Fix the login form\n- [ ] Unrelated\n");
+    let (worker, mut held, folder) = in_project("todos-both", "# Atlas\n\n- [ ] Write the export page: as CSV\n  with its header\n- [ ] Fix the login form\n- [ ] Unrelated\n");
     let (todo, done) = (folder.join("TODO.md"), folder.join("DONE.md"));
     turn(&mut held, &json!([
         {"id": "export", "title": "Write export", "status": "done", "todo": "Write the export page"},
@@ -53,6 +62,7 @@ fn a_done_task_moves_its_todo_and_a_ticked_todo_marks_its_task_done() {
     held.lease.perform(&held.peer.client, "refreshTodos", json!({})).unwrap();
     held.follow(|state| status(state, "login") == "done");
 
+    assert!(contents(&worker.directory.join("runtime/test-state")).contains(r#""todosDone":["export","login"]"#), "the mark is saved with no turn after it");
     assert_eq!(fs::read_to_string(&todo).unwrap(), "# Atlas\n\n- [ ] Unrelated\n");
     assert!(fs::read_to_string(&done).unwrap().ends_with("  with its header\n- [x] Fix the login form\n"));
 }

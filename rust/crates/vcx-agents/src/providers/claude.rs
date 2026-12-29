@@ -523,8 +523,9 @@ impl ClaudeConnection {
             self.resumed.set(true);
         }
         let mut pieces = params.get("input").and_then(Value::as_array).cloned().unwrap_or_default();
-        let taken = if self.first_prompt.replace(false) { remote::taken(self, &spoken(&pieces)).await } else { None };
-        let photos = taken.as_ref().is_some_and(|taken| !taken.photos.is_empty());
+        let taken = if self.first_prompt.replace(false) { remote::taken(self, &pieces).await } else { None };
+        let shown = taken.as_ref().filter(|taken| !taken.photos.is_empty())
+            .map(|taken| std::iter::once(json!({"type": "text", "text": taken.words})).chain(taken.photos.iter().cloned()).collect::<Vec<_>>());
         pieces.extend(taken.iter().flat_map(|taken| taken.photos.iter().cloned()));
         let mut content = self.content(&pieces)?;
         let noted = self.take_notes(&mut content).await;
@@ -549,8 +550,8 @@ impl ClaudeConnection {
         }
         self.resumed.set(true);
         self.apply(effects);
-        if photos {
-            self.emit("item/completed", json!({"item": {"id": user, "type": "userMessage", "content": pieces}}));
+        if let Some(content) = shown {
+            self.emit("item/completed", json!({"item": {"id": user, "type": "userMessage", "content": content}}));
         }
         Ok(json!({"turn": {"id": self.stream.borrow().turn}}))
     }
@@ -660,10 +661,6 @@ impl ClaudeConnection {
         }
         remote::release(&vcx_config::WorkerHomes::from_env().state, self.stream.borrow().session_id());
     }
-}
-
-fn spoken(pieces: &[Value]) -> String {
-    pieces.iter().filter_map(|piece| piece["text"].as_str()).collect::<Vec<_>>().join("\n")
 }
 
 pub type Connection = Rc<ClaudeConnection>;

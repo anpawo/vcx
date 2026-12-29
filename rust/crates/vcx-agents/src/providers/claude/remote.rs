@@ -163,28 +163,32 @@ async fn latest(token: &str, events: &str, count: &str) -> Option<Vec<Value>> {
 /// The prompt as his phone sent it.
 pub(super) struct Taken {
     pub id: String,
+    pub words: String,
     pub photos: Vec<Value>,
 }
 
-/// The phone's own copy of the prompt `words` that a window opens with when it takes a phone session over: the hook
+/// The phone's own copy of the prompt, one of `pieces` beside VCX's notes, that a window opens with when it takes a phone session over: the hook
 /// that opened the window has its words alone, not its photos. Sent under another id than the phone's, the message
 /// shows twice there: as he sent it, and as claude reports it.
-pub(super) async fn taken(connection: &Rc<ClaudeConnection>, words: &str) -> Option<Taken> {
+pub(super) async fn taken(connection: &Rc<ClaudeConnection>, pieces: &[Value]) -> Option<Taken> {
     let session = route_id(&connection.phone_session()?)?;
     let token = token(connection).await?;
     let events = latest(&token, &format!("{}/events", session_url(&session)), TAKEN_EVENTS).await?;
-    let prompt = same_prompt(&events, words)?;
+    let prompt = same_prompt(&events, pieces)?;
     // claude takes an id its transcript holds for a prompt already answered.
     let transcript = history::read(connection.stream.borrow().session_id(), &connection.options.paths.config).unwrap_or_default();
     if transcript.contains(&prompt.id) {
         return None;
     }
     let photos = files(connection, &token, &prompt.files).await.into_iter().map(|(piece, _)| piece).collect();
-    Some(Taken { id: prompt.id, photos })
+    Some(Taken { words: said(&prompt.message), id: prompt.id, photos })
 }
 
-fn same_prompt(events: &[Value], words: &str) -> Option<Sent> {
-    events.iter().filter_map(sent).find(|sent| said(&sent.message) == words.trim())
+fn same_prompt(events: &[Value], pieces: &[Value]) -> Option<Sent> {
+    events.iter().filter_map(sent).find(|sent| {
+        let words = said(&sent.message);
+        pieces.iter().any(|piece| piece["text"].as_str().is_some_and(|text| text.trim() == words))
+    })
 }
 
 fn said(message: &Object) -> String {
@@ -321,11 +325,11 @@ mod tests {
     }
 
     #[test]
-    fn finds_the_phone_prompt_a_window_was_opened_with_by_its_words() {
+    fn finds_the_phone_prompt_a_window_was_opened_with_beside_the_notes_vcx_adds() {
         let phone = |id: &str, content: Value| event("client", json!({"type": "user", "uuid": id, "client_platform": "ios", "message": {"content": content}}));
         let events = [phone("new", json!([{"type": "text", "text": "fix both\n"}])), event("worker", json!({"type": "user", "uuid": "copy", "message": {"content": "fix both"}})), phone("old", json!("hello"))];
 
-        let found = ["fix both", "hello", "other"].map(|words| same_prompt(&events, words).map(|sent| sent.id));
+        let found = ["fix both", "hello", "other"].map(|words| same_prompt(&events, &[json!({"type": "text", "text": words}), json!({"type": "text", "text": crate::notes::MARKER})]).map(|sent| sent.id));
 
         assert_eq!(found, [Some("new".into()), Some("old".into()), None]);
     }

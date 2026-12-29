@@ -59,7 +59,7 @@ fn keeps_a_window_sent_to_the_background_running_listed_with_its_state_and_opens
     run.wait_for(|report| windows(report).iter().any(|win| win["sessionId"] == sent && win["state"] == "working"));
     let workers = run.worker_pids();
 
-    in_background(&run, &["--background-session", &sent]);
+    in_background(&run, &["--background-session", &sent, "--report-to", &home]);
 
     let listed = run.wait_for(|report| windows(report).len() == 1 && shows(report, &home, &["working"]));
     assert_eq!(shown(&listed, &home), [("working", "Working")]);
@@ -74,7 +74,7 @@ fn keeps_a_window_sent_to_the_background_running_listed_with_its_state_and_opens
 fn shows_a_background_session_that_asks_as_waiting_on_him_through_a_dead_worker_and_an_app_restart() {
     let mut run = run_with_records("bg-asks");
     let home = start_with_window(&mut run);
-    let id = in_background(&run, &["--start-background", run.folder("asks").to_str().unwrap(), "fixture:asks"]);
+    let id = in_background(&run, &["--start-background", run.folder("asks").to_str().unwrap(), "--report-to", &home, "fixture:asks"]);
     run.wait_for(|report| shows(report, &home, &["waiting"]));
     let old = run.worker_pids();
 
@@ -93,7 +93,7 @@ fn shows_a_background_session_whose_worker_dies_mid_turn_as_crashed_until_cleare
     let mut run = Run::new("bg-crash");
     let home = start_with_window(&mut run);
     let kept = run.worker_pids();
-    in_background(&run, &["--start-background", run.folder("dies").to_str().unwrap(), "fixture:hold"]);
+    in_background(&run, &["--start-background", run.folder("dies").to_str().unwrap(), "--report-to", &home, "fixture:hold"]);
     run.wait_for(|report| shows(report, &home, &["working"]));
 
     kill(run.worker_pids().into_iter().filter(|pid| !kept.contains(pid)));
@@ -134,7 +134,7 @@ fn keeps_background_sessions_through_a_live_update() {
     let worker = vcx_testkit::built_worker();
     let mut run = Run::on("bg-update", &worker);
     let home = start_with_window(&mut run);
-    let id = in_background(&run, &["--start-background", run.folder("long").to_str().unwrap(), "fixture:hold"]);
+    let id = in_background(&run, &["--start-background", run.folder("long").to_str().unwrap(), "--report-to", &home, "fixture:hold"]);
     run.wait_for(|report| shows(report, &home, &["working"]));
     let (pid, workers) = (run.app.as_ref().unwrap().id(), run.worker_pids().len());
 

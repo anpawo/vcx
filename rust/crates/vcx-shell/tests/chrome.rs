@@ -2253,7 +2253,7 @@ const TESTS: [(&str, Test); 123] = [
     ("wraps the status bar when the window is narrow", wraps_the_status_bar_when_the_window_is_narrow),
     ("shows linked sessions by name right of ready and their last lines on hover", shows_linked_sessions_by_name_right_of_ready_and_their_last_lines_on_hover),
     ("shows a linked session question over the composer until it is answered", shows_a_linked_sessions_question_over_the_composer_until_it_is_answered),
-    ("lists the background sessions with how each goes and opens one on a click", lists_the_background_sessions_with_how_each_goes_and_opens_one_on_a_click),
+    ("counts the background sessions on one line that unfolds them and opens one on a click", counts_the_background_sessions_on_one_line_that_unfolds_them_and_opens_one_on_a_click),
     ("opens a linked session chat in a popup on click and shuts it on escape", opens_a_linked_sessions_chat_in_a_popup_on_click_and_shuts_it_on_escape),
     ("counts the window and its linked sessions and lists their subagents on hover", counts_the_window_and_its_linked_sessions_and_lists_their_subagents_on_hover),
     ("moves a chip up to the first row it fits and separates only chips of a row", moves_a_chip_up_to_the_first_row_it_fits_and_separates_only_chips_of_a_row),
@@ -2541,10 +2541,11 @@ fn shows_a_linked_sessions_question_over_the_composer_until_it_is_answered(page:
     page.until("document.querySelectorAll('.linked-question').length", json!(0))
 }
 
-fn lists_the_background_sessions_with_how_each_goes_and_opens_one_on_a_click(page: &Page) -> Result<(), String> {
+fn counts_the_background_sessions_on_one_line_that_unfolds_them_and_opens_one_on_a_click(page: &Page) -> Result<(), String> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|error| error.to_string())?.as_secs();
-    let session = |id: &str, name: &str, state: &str, reason: Option<&str>, ago: u64| json!({"sessionId": id, "name": name, "state": state, "reason": reason, "since": now - ago});
+    let session = |id: &str, name: &str, state: &str, reason: Option<&str>, ago: u64| json!({"sessionId": id, "name": name, "state": state, "reason": reason, "since": now - ago, "reportTo": "S"});
     page.show(&demo()?)?;
+    page.deliver(json!({"type": "background", "sessions": [{"sessionId": "T1", "name": "An agent's trial", "state": "waiting", "since": now, "reportTo": null}]}))?;
     same(&page.eval("document.getElementById('background').hidden")?, json!(true), "nothing shown with nothing in the background")?;
 
     page.deliver(json!({"type": "background", "sessions": [
@@ -2556,6 +2557,13 @@ fn lists_the_background_sessions_with_how_each_goes_and_opens_one_on_a_click(pag
         {"name": "Update docs", "state": "crashed", "text": "Crashed: Its worker died 4 times."}, {"name": "Fix flaky tests", "state": "waiting", "text": "Waiting for you"},
         {"name": "Port the parser", "state": "working", "text": "Working"}, {"name": "Rename the API", "state": "done", "text": "Done"},
     ]), "each session with how it goes, what needs him first")?;
+    same(&page.eval("document.querySelector('#background .line').ariaLabel")?, json!("4 in background: 1 working, 1 waiting for you, 1 crashed, 1 done"), "one line counts them")?;
+    same(&page.eval("[document.querySelector('#background .fold').offsetHeight, document.querySelector('#background .fold').inert]")?, json!([0, true]), "folded at first")?;
+    picture(page, "background-folded.png")?;
+
+    page.click("#background .line")?;
+    page.settle()?;
+    check(page.eval("document.querySelector('#background .fold').offsetHeight")?.as_u64().is_some_and(|height| height > 0), "a click on the line unfolds them")?;
     picture(page, "background.png")?;
 
     page.click("#background .card")?;

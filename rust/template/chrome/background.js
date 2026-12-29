@@ -1,5 +1,5 @@
-// What runs in the background, under the sessions: each session with no window, how it goes and since when. A click
-// opens it in a window.
+// What runs in the background, under the sessions: one line with how many sessions with no window are in each state. A
+// click on it unfolds them, each with how it goes and since when; a click on one opens it in a window.
 
 import { $, make } from '../dom.js';
 import { post } from './parts.js';
@@ -13,9 +13,32 @@ const WORDS = { starting: 'Starting', working: 'Working', silent: 'Gone quiet', 
 // What needs him comes first, in sight whatever the list's height.
 const FIRST = ['crashed', 'waiting'];
 const STOPPED = ['done', 'crashed'];
+// The states the line counts together, under the first one's colour.
+const COUNTED = [['working', 'starting'], ['awaiting', 'silent', 'restarting'], ['waiting'], ['crashed'], ['done']];
 const rows = new Map();
 
 const rank = ({ state }) => (FIRST.includes(state) ? FIRST.indexOf(state) : FIRST.length);
+
+// One that reports to no session is an agent's own trial: out of his sight unless it crashed.
+const isListed = ({ reportTo, state }) => Boolean(reportTo) || state === 'crashed';
+
+function fold(open) {
+  const panel = $('background');
+  panel.toggleAttribute('data-open', open);
+  panel.querySelector('.line').ariaExpanded = String(open);
+  panel.querySelector('.fold').inert = !open;
+}
+
+function paintLine(panel, sessions) {
+  const counts = COUNTED.map(states => ({ state: states[0], count: sessions.filter(session => states.includes(session.state)).length })).filter(({ count }) => count);
+  panel.querySelector('.line .name').textContent = `${sessions.length} in background`;
+  panel.querySelector('.line').ariaLabel = `${sessions.length} in background: ${counts.map(({ state, count }) => `${count} ${WORDS[state].toLowerCase()}`).join(', ')}`;
+  panel.querySelector('.tallies').replaceChildren(...counts.map(({ state, count }) => {
+    const node = make('span', 'tally', String(count));
+    node.dataset.state = state;
+    return node;
+  }));
+}
 
 export function backgroundPanel() {
   const panel = make('section');
@@ -27,8 +50,16 @@ export function backgroundPanel() {
   clear.type = 'button';
   clear.ariaLabel = 'Clear the finished and crashed background sessions';
   clear.addEventListener('click', () => post({ type: 'clearBackground' }));
-  header.append(make('span', 'name', 'BACKGROUND'), clear, make('span', 'count'));
-  panel.append(header, make('div', 'rows'));
+  const line = make('button', 'line');
+  line.type = 'button';
+  line.ariaExpanded = 'false';
+  line.append(make('span', 'name'), make('span', 'tallies'), make('span', 'chevron'));
+  line.addEventListener('click', () => fold(!panel.hasAttribute('data-open')));
+  header.append(line, clear);
+  const folded = make('div', 'fold');
+  folded.inert = true;
+  folded.append(make('div', 'rows'));
+  panel.append(header, folded);
   return panel;
 }
 
@@ -77,9 +108,12 @@ function reorder(list, wanted) {
 }
 
 export function drawBackground() {
-  const sessions = [...state.background || []].sort((left, right) => rank(left) - rank(right));
+  const sessions = (state.background || []).filter(isListed).sort((left, right) => rank(left) - rank(right));
   const panel = $('background');
-  if (sessions.length) panel.hidden = false;
+  if (sessions.length) {
+    panel.hidden = false;
+    paintLine(panel, sessions);
+  }
   for (const [id, row] of rows) {
     if (sessions.some(session => session.sessionId === id)) continue;
     rows.delete(id);
@@ -87,6 +121,7 @@ export function drawBackground() {
     slide(row, false).finished.then(() => {
       row.remove();
       panel.hidden = !rows.size;
+      if (panel.hidden) fold(false);
     });
   }
   const list = panel.querySelector('.rows');
@@ -101,7 +136,6 @@ export function drawBackground() {
     if (added) slide(row, true);
   }
   reorder(list, sessions.map(session => rows.get(session.sessionId)));
-  panel.querySelector('.count').textContent = sessions.length || '';
   panel.querySelector('.clear').hidden = !sessions.some(session => STOPPED.includes(session.state));
 }
 

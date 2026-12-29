@@ -17,7 +17,7 @@ const CHIP_SWAP_MS = 180;
 const UPDATE_BUBBLE_GAP_PX = 6;
 
 // The bar's chips as plain data, in the bar's order; after a debate, the model's, its tokens and its usage are
-// the first of the rows `models` holds, one per model, and `count` says how many others there are.
+// the first of the rows `models` holds, one per model, and `count` says how many there are.
 export function chips() {
   const meta = state.meta, list = [];
   if (state.update) list.push({ kind: 'update', glide: true, label: 'updating', text: cutWords(state.update.words || ''), fraction: state.update.fraction || 0 });
@@ -25,7 +25,7 @@ export function chips() {
   list.push({ kind: 'directory', text: directoryLabel(meta), color: COLORS.directory });
   const model = { kind: 'model', text: modelStatus(meta), color: COLORS.model, loading: modelLoading(meta), ...pickedModel() };
   const tokens = contextChip(meta), usage = showsUsage(meta) ? usageChip(meta) : null, others = [...debateModels()];
-  const count = { kind: 'count', text: `+${others.length}`, title: `${others.length + 1} models`, color: COLORS.plain };
+  const count = { kind: 'count', text: `${others.length + 1} models`, color: COLORS.plain };
   if (others.length) list.push({ kind: 'models', rows: [[model, tokens, usage || { kind: 'usage', text: `${NO_FIGURE} wk`, color: COLORS.plain }], ...others.map(([name, turn]) => debateRow(name, turn))], count });
   else list.push(model);
   if (meta.activeMode && meta.activeMode !== 'bypass') list.push({ kind: 'mode', text: 'ask', color: COLORS.mode });

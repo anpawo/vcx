@@ -638,14 +638,14 @@ fn rows_each_model_of_a_debate_with_its_effort_tokens_and_usage(page: &Page) -> 
     page.wait("Codex's usage", |page| page.dump().is_ok_and(|dump| *chip(&dump, "usage:Astra 6.3") == json!("9% wk")))?;
 
     let rows = page.eval("[...document.querySelectorAll('#chips .cell')].reduce((rows, cell) => { if (cell.matches('[data-first]')) rows.push([]); rows.at(-1).push(cell.textContent); return rows; }, [])")?;
-    same(&rows, json!([["Fable 5.2+4", "0 tokens", "– wk"], ["Astra 6.3 - high", "115K tokens", "9% wk"], ["Muse web", "– tokens", "1 today"], ["DeepSeek web", "– tokens", "3 today"], ["Qwen", "– tokens", "– wk"]]), "a row per model")?;
+    same(&rows, json!([["Fable 5.25 models", "0 tokens", "– wk"], ["Astra 6.3 - high", "115K tokens", "9% wk"], ["Muse web", "– tokens", "1 today"], ["DeepSeek web", "– tokens", "3 today"], ["Qwen", "– tokens", "– wk"]]), "a row per model")?;
     let lefts = page.eval("new Set([...document.querySelectorAll('#chips .cell > .pill:first-child')].map(pill => Math.round(pill.getBoundingClientRect().left))).size")?;
     same(&lefts, json!(3), "the columns the pills start on")?;
     page.settle()?;
     let cut = page.eval("[...document.querySelectorAll('#chips [data-group] .pill > span')].filter(word => word.scrollWidth > word.clientWidth).map(word => word.textContent)")?;
     same(&cut, json!([]), "the words cut while the bar has room")?;
     let bar = page.eval("[...document.querySelectorAll('#chips > :not([hidden])')].sort((a, b) => a.style.order - b.style.order).map(node => node.dataset.chip || node.dataset.group || node.textContent).slice(0, 5)")?;
-    same(&bar, json!(["settings", "|", "directory", "|", "models"]), "the bar around the rows")?;
+    same(&bar, json!(["settings", "|", "directory", "models"]), "the bar around the rows, on a line of their own in this narrow window")?;
     same(&page.eval("document.querySelector('[data-chip=\"usage:Astra 6.3\"]').title")?, json!("reset Thu 18h00"), "when its week resets")?;
     same(&json!(page.posted("quota").len()), json!(2), "the quota asked once for the round and once by the Models panel as it opens")
 }

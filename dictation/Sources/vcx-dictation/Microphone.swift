@@ -9,7 +9,7 @@ final class Microphone {
 
         var description: String {
             switch self {
-            case .refused: "VCX may not use the microphone: allow it in System Settings, Privacy & Security, Microphone."
+            case .refused: "The microphone is not allowed: turn it on in System Settings, Privacy & Security, Microphone."
             case .missing: "No microphone was found."
             }
         }

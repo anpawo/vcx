@@ -21,7 +21,6 @@ vcx-proto.workspace = true
 tokio = { version = "1.54", default-features = false, features = ["rt", "net", "process", "io-util", "sync", "time", "signal"] }
 
 [dev-dependencies]
-rusqlite.workspace = true
 vcx-conformance = { path = "../vcx-conformance" }
 vcx-model.workspace = true
 vcx-proto.workspace = true

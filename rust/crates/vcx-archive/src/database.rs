@@ -31,13 +31,6 @@ const WHOLE: &str = "ok";
 const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS conversations (
  id BLOB PRIMARY KEY CHECK(length(id)=16), record BLOB NOT NULL,
  updated_at INTEGER NOT NULL, native_thread TEXT NOT NULL, status TEXT NOT NULL, recent_summary TEXT NOT NULL DEFAULT '{}');
-CREATE TABLE IF NOT EXISTS messages (
- id BLOB PRIMARY KEY CHECK(length(id)=16), client TEXT NOT NULL,
- provider TEXT NOT NULL, model TEXT NOT NULL,
- conversation_id BLOB NOT NULL REFERENCES conversations(id), message_id TEXT NOT NULL,
- sequence INTEGER NOT NULL, role TEXT NOT NULL, created_at INTEGER NOT NULL,
- updated_at INTEGER NOT NULL, content TEXT NOT NULL,
- metadata TEXT NOT NULL CHECK(json_valid(metadata)), UNIQUE(conversation_id,sequence));
 CREATE TABLE IF NOT EXISTS blobs (
  hash BLOB PRIMARY KEY, bytes BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS artifacts (
@@ -50,6 +43,8 @@ CREATE TABLE IF NOT EXISTS provider_verifications (provider TEXT PRIMARY KEY, ad
 CREATE TABLE IF NOT EXISTS aliases (alias TEXT NOT NULL, conversation_id BLOB NOT NULL REFERENCES conversations(id),
  PRIMARY KEY(alias,conversation_id));
 ";
+/// The copy older builds kept of each message, all of it in the conversation's record.
+const DROPPED: &str = "DROP TABLE IF EXISTS messages";
 /// The columns an archive of the first versions lacks.
 const ADDED: [(&str, &str, &str); 4] = [
     ("artifacts", "mtime_ns", "INTEGER NOT NULL DEFAULT 0"),
@@ -119,6 +114,7 @@ pub(crate) fn writer(state: &Path) -> Result<Database> {
 pub(crate) fn archive(state: &Path) -> Result<Database> {
     let database = writer(state)?;
     database.execute_batch(SCHEMA)?;
+    database.execute_batch(DROPPED)?;
     for (table, column, definition) in ADDED {
         if !columns(&database, table)?.iter().any(|known| known == column) {
             database.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {definition}"))?;

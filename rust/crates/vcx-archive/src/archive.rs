@@ -112,7 +112,6 @@ impl Bundle {
             }
         }
         none_open(&self.native())?;
-        records::project(connection, key, &self.record)?;
         records::save_aliases(connection, key, &self.record)?;
         connection.execute("DELETE FROM blobs WHERE NOT EXISTS (SELECT 1 FROM artifacts WHERE artifacts.hash=blobs.hash)", [])?;
         Ok(())

@@ -9,7 +9,6 @@ pub(crate) enum Step<'a> {
     /// A source's native files were listed.
     Discovered,
     Captured(&'a Path),
-    Projecting,
     Verifying,
     Removing(&'a Path),
     Publishing(&'a Path),

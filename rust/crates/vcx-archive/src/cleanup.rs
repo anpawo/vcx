@@ -153,7 +153,6 @@ fn reconcile_snapshot(connection: &Connection, key: Uuid, request: &Json, record
     transaction.execute("INSERT OR IGNORE INTO blobs VALUES (?,?)", params![digest, compress(&payload)?])?;
     transaction.execute("UPDATE artifacts SET hash=?,mode=?,mtime_ns=? WHERE conversation_id=? AND root='state'", params![digest, mode, modified_ns(&fs::metadata(&path)?), key.as_bytes()])?;
     records::replace(&transaction, key, &latest)?;
-    records::project(&transaction, key, &latest)?;
     transaction.commit()?;
     Ok(latest)
 }

@@ -40,7 +40,6 @@ fn the_index_follows_a_conversation_archived_again_and_one_removed() {
     indexed(&fixture);
     let database = archive(&fixture.state).unwrap();
     database.execute("UPDATE conversations SET updated_at=5, recent_summary=? WHERE id=?", params![json!({"title": "Kept again", "hasRows": true}).to_string(), kept.as_bytes()]).unwrap();
-    database.execute("DELETE FROM messages WHERE conversation_id=?", [removed.as_bytes()]).unwrap();
     database.execute("DELETE FROM conversations WHERE id=?", [removed.as_bytes()]).unwrap();
     drop(database);
 

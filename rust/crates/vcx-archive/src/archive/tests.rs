@@ -9,11 +9,16 @@ use std::fs::{self, File};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::rc::Rc;
 
+/// The conversation's record, as the archive holds it.
+fn archived_record(fixture: &Fixture) -> Value {
+    records::load(&fixture.database(), Uuid::parse_str(&fixture.key).unwrap()).unwrap().unwrap().to_value()
+}
+
 #[test]
 fn closed_native_files_are_removed_only_once_the_archive_holds_them() {
     let fixture = Fixture::new();
     let main = fixture.conversation("claude");
-    let original = fs::read(&main).unwrap();
+    let (original, record) = (fs::read(&main).unwrap(), fixture.record());
 
     fixture.archive(json!({})).unwrap();
     let absent = !main.exists() && !subagent(&main).exists() && !fixture.snapshot.exists();
@@ -23,10 +28,7 @@ fn closed_native_files_are_removed_only_once_the_archive_holds_them() {
     assert!(absent);
     assert_eq!(listed[0]["id"], fixture.key);
     assert_eq!((fs::read(&main).unwrap(), subagent(&main).exists()), (original, true));
-    let database = fixture.database();
-    let mut query = database.prepare("SELECT role,sequence,length(id),length(conversation_id) FROM messages ORDER BY sequence").unwrap();
-    let messages: Vec<(String, i64, i64, i64)> = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))).unwrap().map(std::result::Result::unwrap).collect();
-    assert_eq!(messages, [("user".to_owned(), 1, 16, 16), ("assistant".to_owned(), 2, 16, 16)]);
+    assert_eq!(archived_record(&fixture)["rows"], record["rows"]);
 }
 
 #[test]
@@ -76,7 +78,7 @@ fn a_file_a_process_has_open_is_not_archived() {
 fn a_transaction_that_fails_publishes_no_part_of_the_conversation() {
     let fixture = Fixture::new();
     let main = fixture.conversation("claude");
-    let failing = fail_once(|step| step == Step::Projecting);
+    let failing = fail_once(|step| matches!(step, Step::Captured(_)));
 
     let archived = fixture.archive(json!({}));
     drop(failing);
@@ -101,7 +103,7 @@ fn closing_again_after_a_resume_replaces_the_messages_without_repeating_them() {
     let database = fixture.database();
     let read = |query: &str| database.query_row(query, [], |row| row.get::<_, SqlValue>(0));
     assert_eq!(fs::read_to_string(&main).unwrap(), grown);
-    assert_eq!(read("SELECT count(*) FROM messages").unwrap(), SqlValue::from(2_i64));
+    assert_eq!(archived_record(&fixture)["rows"].as_array().unwrap().len(), 2);
     assert_eq!(read("PRAGMA integrity_check").unwrap(), SqlValue::from("ok".to_owned()));
     assert!(read("PRAGMA foreign_key_check").is_err());
 }
@@ -210,14 +212,10 @@ fn each_message_keeps_the_client_provider_and_model_it_came_from() {
 
     fixture.archive(json!({})).unwrap();
 
-    let database = fixture.database();
-    let mut query = database.prepare("SELECT client,provider,model,metadata FROM messages ORDER BY sequence").unwrap();
-    let rows: Vec<[String; 4]> = query.query_map([], |row| Ok([row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?])).unwrap().map(std::result::Result::unwrap).collect();
-    assert_eq!(rows[0][..3], ["codex", "openai", "first-model"]);
+    let rows = &archived_record(&fixture)["rows"];
+    assert_eq!(rows[0]["items"][0], record["rows"][0]["items"][0]);
     // One from before origins were kept does not take the model selected last.
-    assert_eq!(rows[1][..3], ["", "", ""]);
-    let metadata: Value = serde_json::from_str(&rows[0][3]).unwrap();
-    assert_eq!(metadata["archiveOrigin"]["source"]["threadId"], fixture.native);
+    assert_eq!(rows[1]["items"][0].get("archiveOrigin"), None);
 }
 
 #[test]
@@ -263,6 +261,20 @@ fn a_stored_row_is_the_text_and_the_bytes_the_first_archives_hold() {
     let read = |query: &str| database.query_row(query, [], |row| row.get::<_, String>(0)).unwrap();
     let thread = format!("claude:{}", fixture.native);
     assert_eq!(read("SELECT recent_summary FROM conversations"), format!(r#"{{"title": "R\u00e9par\u00e9 \ud83d\ude80", "fleetContext": "", "hasRows": true, "threadId": "{thread}"}}"#));
-    assert_eq!(read("SELECT role||' '||message_id||' '||created_at||' '||content FROM messages"), r#"tool 1 1250 ["é", 1.5]"#);
+    assert_eq!(archived_record(&fixture)["rows"], record["rows"]);
     assert_eq!(read("SELECT root||' '||path||' '||mode FROM artifacts WHERE source_key<>'' AND path LIKE '%'||(SELECT substr(alias,8) FROM aliases WHERE alias LIKE 'claude:%')||'.jsonl'"), format!("claude projects/project/{}.jsonl {PRIVATE_FILE}", fixture.native));
+}
+
+#[test]
+fn the_message_copies_of_an_older_build_go_and_the_conversation_reads_the_same() {
+    let fixture = Fixture::new();
+    fixture.conversation("claude");
+    fixture.archive(json!({})).unwrap();
+    let before = archived_record(&fixture);
+    fixture.database().execute_batch("CREATE TABLE messages (conversation_id BLOB REFERENCES conversations(id), content TEXT); INSERT INTO messages SELECT id,'same' FROM conversations;").unwrap();
+
+    drop(crate::database::archive(&fixture.state).unwrap());
+
+    let left: i64 = fixture.database().query_row("SELECT count(*) FROM sqlite_master WHERE name='messages'", [], |row| row.get(0)).unwrap();
+    assert_eq!((left, archived_record(&fixture)), (0, before));
 }

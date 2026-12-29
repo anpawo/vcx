@@ -53,12 +53,11 @@ fn cleanup_runs(runtime: &Path) -> Vec<Value> {
     fs::read_to_string(runtime.join(cleanup::TEST_LOG)).unwrap_or_default().lines().map(|line| serde_json::from_str(line).unwrap()).collect()
 }
 
-/// The trace lines in the database; none while the migration has not made their table yet.
-fn archived(database: &Path) -> rusqlite::Result<String> {
-    let database = rusqlite::Connection::open_with_flags(database, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    let mut query = database.prepare("SELECT payload FROM events")?;
-    let lines = query.query_map([], |row| row.get::<_, Vec<u8>>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(String::from_utf8_lossy(&lines.concat()).into_owned())
+/// The trace lines in the database: every one is a JSON object with a type.
+fn archived(state: &Path) -> String {
+    let request = json!({"action": "events", "state": state, "text": "\"type\""}).to_string();
+    let answer: Value = serde_json::from_str(&vcx_archive::conversations(request.as_bytes()).unwrap_or_default()).unwrap_or_default();
+    answer["events"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|line| format!("{line}\n")).collect()
 }
 
 /// Every trace line in the state folder, wherever the migration has it: the trace files or the database.
@@ -70,10 +69,7 @@ fn traced(state: &Path) -> Vec<Value> {
             text += &fs::read_to_string(entry.path()).unwrap_or_default();
         }
     }
-    let database = state.join("conversations.sqlite");
-    if database.exists() {
-        text += &archived(&database).unwrap_or_default();
-    }
+    text += &archived(state);
     text.lines().filter_map(|line| serde_json::from_str(line).ok()).collect()
 }
 

@@ -1,8 +1,7 @@
-//! A conversation's rows: its whole record, compressed, the messages read out of it, and the names it is found by.
+//! A conversation's rows: its whole record, compressed, and the names it is found by.
 
 use crate::error::{Error, Result};
 use crate::files::{compress, inflated};
-use crate::probe::{Step, reach};
 use crate::sources::{identity, list, text};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::BTreeSet;
@@ -11,8 +10,6 @@ use uuid::Uuid;
 use vcx_config::Json;
 
 const SUMMARY: [&str; 5] = ["title", "preview", "fleetContext", "hasRows", "threadId"];
-const ORIGIN: [&str; 3] = ["client", "provider", "model"];
-const MILLISECONDS: f64 = 1000.0;
 pub(crate) const SEALED: &str = "sealed";
 pub(crate) const ARCHIVED: &str = "archived";
 pub(crate) const MATERIALIZED: &str = "materialized";
@@ -66,54 +63,6 @@ fn summary(record: &Json) -> Json {
     }
     let or_empty = |key: &str| record.get(key).cloned().unwrap_or_else(|| Json::from(""));
     Json::from([("title", or_empty("title")), ("fleetContext", or_empty("fleetContext")), ("hasRows", Json::from(record.get("rows").is_some_and(Json::truthy))), ("threadId", or_empty("threadId"))])
-}
-
-/// Replaces the conversation's messages with those of `record`.
-pub(crate) fn project(connection: &Connection, key: Uuid, record: &Json) -> Result<()> {
-    reach(Step::Projecting)?;
-    connection.execute("DELETE FROM messages WHERE conversation_id=?", [key.as_bytes()])?;
-    let now = now_ms();
-    let mut insert = connection.prepare("INSERT INTO messages VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")?;
-    let mut sequence = 0_i64;
-    for row in list(record, "rows")? {
-        let role = match row.get("kind").and_then(Json::as_str) {
-            Some("user") => "user",
-            Some("assistant") => "assistant",
-            Some("activity") => "tool",
-            _ => "system",
-        };
-        for item in list(row, "items")? {
-            sequence += 1;
-            let native = item.get("id").map_or_else(|| sequence.to_string(), plain);
-            let content = match item.get("text").filter(|text| text.truthy()) {
-                Some(text) => plain(text),
-                None => item.get("content").unwrap_or(item).dumps_unicode().map_err(Error::new)?,
-            };
-            let [client, provider, model] = ORIGIN.map(|field| item.get("archiveOrigin").and_then(|origin| origin.get(field)).and_then(Json::as_str).unwrap_or_default());
-            let id = Uuid::new_v5(&key, format!("{sequence}:{native}").as_bytes());
-            let metadata = item.dumps_unicode().map_err(Error::new)?;
-            insert.execute(params![id.as_bytes(), client, provider, model, key.as_bytes(), native, sequence, role, created(item, now), now, content, metadata])?;
-        }
-    }
-    Ok(())
-}
-
-/// A value as Python's `str` writes it.
-fn plain(value: &Json) -> String {
-    match value {
-        Json::String(text) => text.as_str().to_owned(),
-        Json::Null => "None".to_owned(),
-        Json::Bool(true) => "True".to_owned(),
-        Json::Bool(false) => "False".to_owned(),
-        other => other.dumps(),
-    }
-}
-
-/// When an item was sent, its fraction of a millisecond dropped.
-fn created(item: &Json, now: i64) -> i64 {
-    let now_in_seconds = now as f64 / MILLISECONDS;
-    let stamp = item.get("sentAt").or_else(|| item.get("stepStartedAt")).map_or(Some(now_in_seconds), Json::as_f64);
-    stamp.filter(|stamp| stamp.is_finite()).map_or(now, |stamp| (stamp * MILLISECONDS) as i64)
 }
 
 /// Every name the conversation is found by: its own id, and each native thread with and without its provider.

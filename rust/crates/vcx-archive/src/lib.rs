@@ -10,6 +10,7 @@ mod archive;
 mod cleanup;
 mod database;
 mod error;
+mod events;
 mod files;
 mod handles;
 mod listing;
@@ -66,6 +67,7 @@ fn dispatch(request: &Json) -> Result<Json> {
         "list" => listing::list(state, request.get("query").and_then(Json::as_str).unwrap_or_default()),
         "search" => search::index(state),
         "read" => listing::read(state, sources::text(request, "id")?),
+        "events" => events::find(state, sources::text(request, "text")?),
         "resolve" => listing::resolve(state, sources::text(request, "id")?),
         "certifyProvider" => verify::certify(&*database::archive(state)?, request),
         "archive" => archive::archive(&*database::archive(state)?, request),

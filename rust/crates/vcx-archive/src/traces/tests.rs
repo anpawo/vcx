@@ -1,7 +1,8 @@
 use super::*;
-use crate::database::FILE;
+use crate::files::inflated;
 use crate::probe;
 use crate::tests::{Fixture, fail_once};
+use rusqlite::Connection;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -22,9 +23,9 @@ fn traced(content: &str) -> Fixture {
 /// The bytes of every imported trace, in the order they were stored.
 fn imported(fixture: &Fixture) -> String {
     let database = fixture.database();
-    let mut query = database.prepare("SELECT payload FROM events WHERE EXISTS (SELECT 1 FROM trace_imports WHERE name=legacy_file) ORDER BY id").unwrap();
-    let rows: Vec<Vec<u8>> = query.query_map([], |row| row.get(0)).unwrap().map(std::result::Result::unwrap).collect();
-    String::from_utf8(rows.concat()).unwrap()
+    let mut query = database.prepare("SELECT payload FROM trace_chunks WHERE EXISTS (SELECT 1 FROM trace_imports WHERE trace_imports.name=trace_chunks.name) ORDER BY id").unwrap();
+    let pieces: Vec<Vec<u8>> = query.query_map([], |row| row.get::<_, Vec<u8>>(0)).unwrap().map(|piece| inflated(&piece.unwrap()).unwrap()).collect();
+    String::from_utf8(pieces.concat()).unwrap()
 }
 
 #[test]
@@ -40,20 +41,8 @@ fn the_exact_bytes_of_a_trace_are_in_the_archive_before_its_file_goes() {
 }
 
 #[test]
-fn an_events_time_session_thread_and_type_are_its_columns_and_a_broken_line_is_legacy() {
-    let fixture = traced("{\"time\": \"t\", \"record\": \"r\", \"thread\": 1, \"type\": \"notice\"}\nbroken\n[1]\n");
-
-    migrate(&fixture.state).unwrap();
-
-    let database = fixture.database();
-    let mut query = database.prepare("SELECT ifnull(time,'-')||ifnull(session,'-')||ifnull(thread,'-')||' '||type||' '||legacy_offset FROM events ORDER BY id").unwrap();
-    let rows: Vec<String> = query.query_map([], |row| row.get(0)).unwrap().map(std::result::Result::unwrap).collect();
-    assert_eq!(rows, ["tr- notice 0", "--- legacy 60", "--- legacy 67"]);
-}
-
-#[test]
-fn a_trace_larger_than_a_batch_is_imported_whole() {
-    let content = LINE.repeat(BATCH_BYTES * 2 / LINE.len() + 3);
+fn a_trace_larger_than_a_piece_is_imported_whole() {
+    let content = LINE.repeat(CHUNK_BYTES * 2 / LINE.len() + 3);
     let fixture = traced(&content);
 
     let result = migrate(&fixture.state).unwrap();
@@ -130,7 +119,7 @@ fn the_current_and_the_rotated_trace_go_into_the_same_archive() {
 #[test]
 fn an_import_waits_for_a_writer_of_the_database_and_loses_nothing() {
     let fixture = traced(LINE);
-    writer(&fixture.state).unwrap().execute_batch(SCHEMA).unwrap();
+    events::prepare(&writer(&fixture.state).unwrap()).unwrap();
     let other = fixture.database();
     other.execute_batch("BEGIN IMMEDIATE").unwrap();
     let (state, (sender, receiver)) = (fixture.state.clone(), std::sync::mpsc::channel());

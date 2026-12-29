@@ -42,20 +42,6 @@ impl Json {
         self.write(Style::Python)
     }
 
-    /// As `json.dumps(value, ensure_ascii=False)` encoded in UTF-8, which half of a surrogate pair cannot be.
-    pub fn dumps_unicode(&self) -> Result<String, String> {
-        if self.broken() { Err("The text holds half of a surrogate pair.".into()) } else { Ok(self.write(Style::PythonUnicode)) }
-    }
-
-    fn broken(&self) -> bool {
-        match self {
-            Json::String(text) => text.raw.is_some(),
-            Json::Array(items) => items.iter().any(Json::broken),
-            Json::Object(entries) => entries.iter().any(|(key, value)| key.raw.is_some() || value.broken()),
-            _ => false,
-        }
-    }
-
     /// As Python's `bool(value)`.
     pub fn truthy(&self) -> bool {
         match self {
@@ -365,28 +351,20 @@ mod tests {
     }
 
     #[test]
-    fn keeps_half_of_a_surrogate_pair_that_unicode_text_cannot_hold() {
+    fn keeps_half_of_a_surrogate_pair_as_it_was() {
         let text = "\"é\\n\\ud83d x \\ude00\\ud83d\\ude80\"";
 
         let read = Json::loads(text.as_bytes()).unwrap();
 
         assert_eq!(read.dumps(), r#""\u00e9\n\ud83d x \ude00\ud83d\ude80""#);
         assert_eq!(read.as_str(), Some("é\n\u{fffd} x \u{fffd}\u{1f680}"));
-        assert!(read.dumps_unicode().is_err());
     }
 
     #[test]
     fn a_replacement_character_is_no_half_pair() {
         let read = Json::loads("\"\u{fffd}\"".as_bytes()).unwrap();
 
-        assert_eq!((read.dumps(), read.dumps_unicode().unwrap()), (r#""\ufffd""#.to_owned(), "\"\u{fffd}\"".to_owned()));
-    }
-
-    #[test]
-    fn writes_unicode_text_with_only_the_escapes_it_needs() {
-        let read = Json::loads(r#"{"k":"\u00e9\u2028\u007f\u0001\"\\ \ud83d\ude80","n":1.0}"#.as_bytes()).unwrap();
-
-        assert_eq!(read.dumps_unicode().unwrap(), "{\"k\": \"é\u{2028}\u{7f}\\u0001\\\"\\\\ \u{1f680}\", \"n\": 1.0}");
+        assert_eq!(read.dumps(), r#""\ufffd""#);
     }
 
     #[test]

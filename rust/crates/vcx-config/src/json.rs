@@ -13,14 +13,13 @@ const MAX_DEPTH: usize = 128;
 const EXPONENT_FROM: f64 = 1e16;
 const EXPONENT_BELOW: f64 = 1e-4;
 
-/// How the file is written: compact with escaped slashes (`{"a":"x\/y"}`), as Python's `json.dumps` writes it
-/// (`{"a": "x/y"}`, ASCII only), or as it does with `ensure_ascii=False`.
+/// How the file is written: compact with escaped slashes (`{"a":"x\/y"}`), or as Python's `json.dumps`
+/// writes it (`{"a": "x/y"}`, ASCII only).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Style {
     #[default]
     Compact,
     Python,
-    PythonUnicode,
 }
 
 #[derive(Debug, Clone)]
@@ -236,7 +235,7 @@ impl Json {
     fn write_into(&self, out: &mut String, style: Style) {
         let (comma, colon) = match style {
             Style::Compact => (",", ":"),
-            Style::Python | Style::PythonUnicode => (", ", ": "),
+            Style::Python => (", ", ": "),
         };
         match self {
             Json::Null => out.push_str("null"),

@@ -182,11 +182,16 @@ impl Session {
 
     /// The last prompt, sent during the turn and not yet read, goes now.
     pub fn begin_send_now(&mut self) -> Option<SendNow> {
-        let row = self.rows.last().filter(|row| row.kind == "user")?;
-        let id = row.items.first().filter(|id| self.busy && self.sending_now.is_none() && self.turn_prompt.as_ref() != Some(*id))?.clone();
-        if self.provider.facts().features.send_now {
-            return self.queued(row).then_some(SendNow::Queued(id));
+        if !self.busy || self.sending_now.is_some() {
+            return None;
         }
+        if self.provider.facts().features.send_now {
+            // Text the agent was writing as the prompt left can sit below it: the queue flag says it waits, not its place.
+            let waiting = self.rows.iter().rev().find(|row| row.kind == "user" && self.queued(row))?;
+            return waiting.items.first().cloned().map(SendNow::Queued);
+        }
+        let row = self.rows.last().filter(|row| row.kind == "user")?;
+        let id = row.items.first().filter(|id| self.turn_prompt.as_ref() != Some(*id))?.clone();
         self.sending_now = Some(id);
         Some(SendNow::Interrupt)
     }

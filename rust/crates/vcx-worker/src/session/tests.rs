@@ -682,6 +682,22 @@ fn shift_return_on_claude_sends_only_a_prompt_still_in_its_queue() {
 }
 
 #[test]
+fn shift_return_on_claude_sends_a_queued_prompt_with_agent_text_below_it() {
+    let mut session = opened();
+    session.provider = Provider::Claude;
+    session.begin_send("first", &[], None, None, false).unwrap();
+    started(&mut session);
+    let waiting = session.begin_send("now", &[], None, None, false).unwrap();
+    session.event(&event(json!({"method": "item/completed", "params": {"threadId": "T", "item": {"id": "A", "type": "agentMessage", "text": "searching"}}})));
+    session.event(&event(json!({"method": "vcx/userQueue", "params": {"id": waiting.id, "queued": true}})));
+
+    let choice = session.begin_send_now();
+
+    assert_eq!(kinds(&session), ["user", "user", "assistant"]);
+    assert_eq!(choice, Some(SendNow::Queued(waiting.id)));
+}
+
+#[test]
 fn a_withdrawn_queued_prompt_leaves_the_chat_and_the_turns_input() {
     let mut session = opened();
     session.begin_send("first", &["/a.png".into()], None, None, false).unwrap();

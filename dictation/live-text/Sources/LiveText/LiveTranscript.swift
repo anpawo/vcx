@@ -21,21 +21,31 @@ public struct LiveTranscript: Sendable {
     static let sureConfidence: Float = 0.8
     /// Silence put before a stretch to make the model decode it afresh.
     static let leadSeconds = 0.3
+    /// Heard with this much silence after it, a last word is whole.
+    static let restSeconds = 0.3
     /// Of a stretch that holds only silence, what is kept for the start of the next word.
     static let keptSilenceSeconds = 0.5
 
     public private(set) var stretch = Stretch()
     private var shown = Hearing(text: "", confidence: 0)
     private var written = ""
+    /// Samples no pass has heard yet.
+    private var unheard = 0
+    /// Whether a pass has heard the silence after his last word.
+    private var restHeard = false
 
     public init() {}
 
-    public mutating func hear(_ samples: [Float]) { stretch.hear(samples) }
+    public mutating func hear(_ samples: [Float]) {
+        stretch.hear(samples)
+        unheard += samples.count
+    }
 
     /// Leaves out what was heard and not settled: he wrote those words himself.
     public mutating func forget() {
         stretch.cut(at: stretch.seconds)
         shown = Hearing(text: "", confidence: 0)
+        (unheard, restHeard) = (0, false)
     }
 
     /// Hears the stretch once more. `last`: nothing follows, so all of it settles.
@@ -44,6 +54,9 @@ public struct LiveTranscript: Sendable {
             stretch.cut(at: last ? stretch.seconds : stretch.seconds - Self.keptSilenceSeconds)
             return settle(last ? shown.text : "", keeping: last ? Hearing(text: "", confidence: 0) : shown)
         }
+        // The model words the same speech otherwise as the silence after it grows: heard once with it, the text stays.
+        if restHeard, !last, stretch.isQuiet(last: unheard) { return settle(cutting: shown) }
+        (unheard, restHeard) = (0, stretch.isQuiet(last: Int(Self.restSeconds * Double(Stretch.sampleRate))))
         var settled = "", heard = try await surest(listen)
         if slipped(heard), let (sure, from) = sureStart() {
             settled += settle(sure, keeping: Hearing(text: "", confidence: 0)).settled
@@ -58,14 +71,18 @@ public struct LiveTranscript: Sendable {
             let rest = settle(heard.text, keeping: Hearing(text: "", confidence: 0))
             return Change(settled: settled + rest.settled, live: "")
         }
-        guard let cut = stretch.cut(after: heard) else {
-            let change = settle("", keeping: heard)
-            return Change(settled: settled + change.settled, live: change.live)
-        }
+        let change = settle(cutting: heard)
+        return Change(settled: settled + change.settled, live: change.live)
+    }
+
+    /// Settles what is finished in `heard`, a hearing of the whole stretch, and shows the rest.
+    private mutating func settle(cutting heard: Hearing) -> Change {
+        guard let cut = stretch.cut(after: heard) else { return settle("", keeping: heard) }
         stretch.cut(at: cut.seconds)
         let after = heard.tokens[cut.tokens...]
-        let change = settle(after.isEmpty ? heard.text : Hearing.spell(heard.tokens[..<cut.tokens]), keeping: Hearing(text: Hearing.spell(after), confidence: heard.confidence))
-        return Change(settled: settled + change.settled, live: change.live)
+        // What is left is heard afresh, from its own start.
+        restHeard = false
+        return settle(after.isEmpty ? heard.text : Hearing.spell(heard.tokens[..<cut.tokens]), keeping: Hearing(text: Hearing.spell(after), confidence: heard.confidence))
     }
 
     /// The stretch as heard, or as heard behind a short silence when the first pass slipped and that one is surer.

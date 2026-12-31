@@ -22,6 +22,10 @@ public struct Stretch: Sendable {
     static let silenceShare: Float = 0.12
     /// Room noise alone, whatever the stretch's own level.
     static let silenceFloor: Float = 0.0015
+    /// In a noisy room, a silence stays under this many times the stretch's quietest parts, themselves under this share
+    /// of its loud parts: with no pause in it, the quietest parts are speech.
+    static let roomNoiseGain: Float = 2
+    static let loudestNoiseShare: Float = 0.25
     /// A whispered "est-ce que" was at 0.01 of the loud parts, 0.15 s of it above room noise within 0.5 s.
     static let whisperShare: Float = 0.03
     static let whisperSeconds = 0.25
@@ -43,6 +47,15 @@ public struct Stretch: Sendable {
 
     /// Whether any part is louder than room noise.
     public var holdsSpeech: Bool { levels().contains { $0 > Self.silenceFloor * 4 } }
+
+    /// Whether he says nothing in the last `count` samples.
+    func isQuiet(last count: Int) -> Bool {
+        let levels = levels()
+        let noise = min(Self.loudness(of: levels) * Self.loudestNoiseShare, Self.quietness(of: levels) * Self.roomNoiseGain)
+        let threshold = max(Self.silence(in: levels), noise)
+        let blocks = Int((Double(count) / Double(Self.sampleRate) / Self.blockSeconds).rounded(.up))
+        return Double(levels.suffix(blocks).count { $0 >= threshold }) * Self.blockSeconds < Self.voicedSeconds
+    }
 
     /// Where the audio is cut, and how many of the hearing's tokens come before.
     struct Cut: Equatable {
@@ -118,6 +131,8 @@ public struct Stretch: Sendable {
 
     private static func loudness(of levels: [Float]) -> Float { levels.sorted()[safe: Int(Double(levels.count) * 0.9)] ?? 0 }
 
+    private static func quietness(of levels: [Float]) -> Float { levels.sorted()[safe: levels.count / 10] ?? 0 }
+
     private func levels() -> [Float] {
         let size = Int(Self.blockSeconds * Double(Self.sampleRate))
         return stride(from: 0, to: samples.count, by: size).map { start in
@@ -126,8 +141,10 @@ public struct Stretch: Sendable {
         }
     }
 
+    private static func silence(in levels: [Float]) -> Float { max(silenceFloor, loudness(of: levels) * silenceShare) }
+
     private static func silences(in levels: [Float]) -> [Range<Double>] {
-        let threshold = max(silenceFloor, loudness(of: levels) * silenceShare)
+        let threshold = silence(in: levels)
         var found: [Range<Double>] = [], start: Int?
         for (at, level) in (levels + [.infinity]).enumerated() {
             if level < threshold {

@@ -174,3 +174,48 @@ private let skipped = Hearing(text: "répondre. Tu peux", confidence: 0.96, toke
 
     #expect(change.live == "répondre. Tu peux")
 }
+
+@Test func `leaves the text as it is while he says nothing more, and hears again once he does`() async throws {
+    var transcript = LiveTranscript(), passes = 0
+    transcript.hear(sound(2))
+    _ = try await transcript.pass { _ in hearing("Est-ce que tu me") }
+    var shown: [String] = []
+
+    for _ in 0..<3 {
+        transcript.hear(sound(0.5, loud: false))
+        shown.append(try await transcript.pass { _ in
+            passes += 1
+            return hearing(passes == 1 ? "Est-ce que tu me reçois ?" : "Est-ce que tu reçois ?")
+        }.live)
+    }
+    transcript.hear(sound(0.5))
+    let spoken = try await transcript.pass { _ in hearing("Est-ce que tu me reçois bien ?") }
+
+    #expect(passes == 1)
+    #expect(shown == Array(repeating: "Est-ce que tu me reçois ?", count: 3))
+    #expect(spoken.live == "Est-ce que tu me reçois bien ?")
+}
+
+@Test func `settles what is shown after a long silence without hearing it again`() async throws {
+    var transcript = LiveTranscript()
+    transcript.hear(sound(3) + sound(1, loud: false))
+    _ = try await transcript.pass { _ in hearing("Lance le build") }
+
+    transcript.hear(sound(1.2, loud: false))
+    let left = try await transcript.pass { _ in Issue.record("heard again"); return hearing("Lance le bug") }
+
+    #expect(left == Change(settled: "Lance le build", live: ""))
+}
+
+@Test func `leaves the text as it is over a noisy room's silence`() async throws {
+    // Measured: a room at 0.15 of the voice, above the 0.12 a silence stays under in a quiet one.
+    let room = { (seconds: Double) in sound(seconds).map { $0 * 0.15 } }
+    var transcript = LiveTranscript()
+    transcript.hear(sound(3) + room(0.5))
+    _ = try await transcript.pass { _ in hearing("Et le visage de") }
+
+    transcript.hear(room(0.5))
+    let left = try await transcript.pass { _ in Issue.record("heard again"); return hearing("Et le visage 2.") }
+
+    #expect(left.live == "Et le visage de")
+}

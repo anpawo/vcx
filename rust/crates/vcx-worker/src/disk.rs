@@ -42,7 +42,7 @@ fn free_bytes(folder: &Path) -> Option<u64> {
 fn low_note(free: u64) -> Option<String> {
     (free < LOW_DISK).then(|| {
         format!(
-            "{MARKER} Low disk: {:.1} GB free, under {} GB. Tell him in the reply, avoid large downloads, builds and copies the request does not need, and delete nothing of his to make room without asking.",
+            "{MARKER} Low disk: {:.1} GB free, under {} GB. Only a reminder: mention it in one short line of the reply, never as a Session task, a todo or the Next. Avoid large downloads, builds and copies the request does not need, and delete nothing of his to make room without asking.",
             free as f64 / GB as f64,
             LOW_DISK / GB
         )

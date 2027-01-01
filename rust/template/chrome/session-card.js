@@ -4,11 +4,11 @@ import { make } from '../dom.js';
 import { barPercent } from './parts.js';
 
 export const TASK_STATES = { working: 'working', ready: 'ready', waiting: 'waiting for you', failed: 'needs attention', pending: 'background agents running', fresh: 'new',
-  detached: 'window closed, still running', linked: 'linked sessions working' };
+  detached: 'window closed, still running', linked: 'linked sessions working', parked: 'waiting for a reply or a job' };
 // Fleet's session tints, pending and failed swapped (a waiting window is orange here), working a red apart from that orange (18/12); fresh has no hue there, grey on this white panel, and detached a darker grey.
 // Linked: the window is free while its linked sessions work, in the rule sentence template's violet (17/12: "it should be purple").
 const TASK_COLORS = { working: 'rgb(214 40 28)', ready: 'rgb(61 209 89)', waiting: 'rgb(69 158 255)', failed: 'rgb(179 122 255)', pending: 'rgb(255 158 38)',
-  fresh: 'rgb(150 150 150)', detached: 'rgb(95 95 95)', linked: 'var(--linked)' };
+  fresh: 'rgb(150 150 150)', detached: 'rgb(95 95 95)', linked: 'var(--linked)', parked: 'rgb(255 158 38)' };
 const MINUTE_S = 60, HOUR_S = 3600, DAY_S = 86400;
 const AGE_TICK_MS = 30_000;
 
@@ -38,14 +38,18 @@ export function taskCard(entry) {
   return card;
 }
 
+// A session whose reply ended on "Waiting" has nothing for him to do: it is not shown as free.
+const cardState = entry => entry.state === 'ready' && entry.latest?.ending === 'waiting' ? 'parked' : entry.state;
+
 export function paintCard(card, entry) {
+  const state = cardState(entry);
   const name = card.querySelector('.name');
-  card.dataset.state = entry.state;
-  card.style.setProperty('--full', TASK_COLORS[entry.state]);
+  card.dataset.state = state;
+  card.style.setProperty('--full', TASK_COLORS[state]);
   card.toggleAttribute('aria-current', Boolean(entry.current));
   card.toggleAttribute('data-loading', entry.progress != null);
   card.style.setProperty('--value', barPercent(entry.progress));
-  card.setAttribute('aria-label', `${entry.task}, ${TASK_STATES[entry.state]}`);
+  card.setAttribute('aria-label', `${entry.task}, ${TASK_STATES[state]}`);
   if (name.textContent !== entry.task) name.textContent = entry.task;
   card.dataset.since = entry.latest?.since ?? '';
   paintAge(card);

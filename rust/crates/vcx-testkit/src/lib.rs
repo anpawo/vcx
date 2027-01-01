@@ -13,8 +13,6 @@ use std::time::{Duration, Instant};
 
 const SOCKET_WAIT: Duration = Duration::from_secs(15);
 const POLL: Duration = Duration::from_millis(20);
-const BUILT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/debug/vcx-worker");
-const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/debug/vcx-fixture");
 const STREAMS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/streams");
 const PRIVATE_FOLDER: u32 = 0o700;
 /// Apps the tests run at once, over every suite on the Mac. The test runner starts one per core, and the Mac's guard
@@ -250,22 +248,29 @@ fn serves(socket: &Path) -> Option<()> {
     std::os::unix::net::UnixStream::connect(socket).ok().map(drop)
 }
 
+/// A program of the build the running test belongs to: tests sit in its `deps` folder, one level under the programs.
+fn built(name: &str) -> PathBuf {
+    std::env::current_exe().unwrap().parent().and_then(Path::parent).unwrap().join(name)
+}
+
 /// The worker as the workspace builds it. A test that needs it fails without it: skipping would pass unchecked.
 pub fn built_worker() -> PathBuf {
-    Path::new(BUILT).canonicalize().unwrap_or_else(|_| panic!("no worker at {BUILT}; build it with cargo build -p vcx-worker"))
+    let worker = built("vcx-worker");
+    worker.canonicalize().unwrap_or_else(|_| panic!("no worker at {}; build it with cargo build -p vcx-worker", worker.display()))
 }
 
 /// The made-up agents (`src/bin/vcx-fixture`), built when a lone crate's tests run before the workspace's did.
 pub fn fixture() -> PathBuf {
     static BUILD: Once = Once::new();
+    let fixture = built("vcx-fixture");
     BUILD.call_once(|| {
-        if !Path::new(FIXTURE).exists() {
+        if !fixture.exists() {
             let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
             let built = Command::new(cargo).args(["build", "-q", "-p", "vcx-testkit", "--bin", "vcx-fixture"]).current_dir(env!("CARGO_MANIFEST_DIR")).status();
             assert!(built.is_ok_and(|status| status.success()), "cargo could not build vcx-fixture");
         }
     });
-    Path::new(FIXTURE).canonicalize().unwrap()
+    fixture.canonicalize().unwrap()
 }
 
 /// The command that starts a made-up agent: its name in `vcx-fixture`, then its arguments.

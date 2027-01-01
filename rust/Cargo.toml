@@ -28,6 +28,10 @@ vcx-model = { path = "crates/vcx-model" }
 vcx-todos = { path = "crates/vcx-todos" }
 vcx-testkit = { path = "crates/vcx-testkit" }
 
+# `build-stack cargo test` compiles on another computer; these are the packages whose programs the tests start.
+[workspace.metadata.tests-on-pc]
+programs = ["vcx-worker", "vcx-testkit"]
+
 [profile.release]
 lto = "thin"
 strip = true

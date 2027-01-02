@@ -8,8 +8,6 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use vcx_shell::summary::Latest;
 
-/// The agent is asked for at most this many characters; a longer line is cut.
-pub const LONGEST_TASK: usize = 40;
 /// How often the task files are read again.
 pub const TICK: Duration = Duration::from_secs(2);
 /// The state of a session whose window he closed and that still runs: its card brings the window back.
@@ -51,17 +49,10 @@ pub struct Entry {
     pub latest: Option<Latest>,
 }
 
-/// The first line of the task file, trimmed and cut; `None` while the agent has written none.
-pub fn task(path: &Path) -> Option<String> {
-    let text = fs::read_to_string(path).ok()?;
-    let line = text.lines().next()?.trim();
-    (!line.is_empty()).then(|| line.chars().take(LONGEST_TASK).collect())
-}
-
-/// The window's one name (`vcx_cli::fleet::name`), from its Fleet label, its task goal and its first prompt.
+/// The window's one name (`vcx_config::name::window`), from its Fleet label, its task goal and its first prompt.
 pub fn name(summary: &vcx_shell::summary::Summary) -> String {
-    let goal = summary.task_file.as_ref().and_then(|file| task(Path::new(file)));
-    vcx_cli::fleet::name(summary.context.as_deref(), goal.as_deref(), summary.first_prompt.as_deref())
+    let goal = summary.task_file.as_ref().and_then(|file| vcx_config::name::task(Path::new(file)));
+    vcx_config::name::window(summary.context.as_deref(), goal.as_deref(), summary.first_prompt.as_deref())
 }
 
 /// His projects' root: a task anywhere inside one of its folders is filed under that top folder.
@@ -260,21 +251,6 @@ pub fn message(entries: &[Entry], current: &str, here: impl Fn(&str) -> bool) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn reads_the_first_line_of_the_task_file_trimmed_and_cut() {
-        let folder = std::env::temp_dir().join(format!("vcx-app-tasks-{}", std::process::id()));
-        fs::create_dir_all(&folder).unwrap();
-        let (short, long, blank) = (folder.join("short"), folder.join("long"), folder.join("blank"));
-        fs::write(&short, "  Add a task bar to VCX  \nmore\n").unwrap();
-        fs::write(&long, "x".repeat(LONGEST_TASK + 5)).unwrap();
-        fs::write(&blank, "\n").unwrap();
-
-        let read = [task(&short), task(&long).map(|task| task.len().to_string()), task(&blank), task(&folder.join("missing"))];
-
-        fs::remove_dir_all(&folder).unwrap();
-        assert_eq!(read, [Some("Add a task bar to VCX".into()), Some(LONGEST_TASK.to_string()), None, None]);
-    }
 
     #[test]
     fn files_a_task_under_its_top_folder_in_self() {

@@ -84,6 +84,23 @@ fn runs_the_recorded_claude_turn_through_the_claude_adapter() {
     });
 }
 
+#[test]
+fn a_name_given_while_claude_is_stopped_reaches_the_one_started_next() {
+    let seen = run(async {
+        let options = ClaudeOptions { command: Some(fake(&["claude"])), cwd: "/tmp".into(), mode: "ask".into(), environment: None, log: None, settings: None, paths: claude_paths(), profile: None };
+        let (claude, mut incoming) = ClaudeConnection::start(options).await.unwrap();
+        let connection = Connection::Claude(claude);
+        connection.request("thread/start", json!({"approvalPolicy": "on-request"}), TIMEOUT).await.unwrap();
+        connection.request("vcx/name", json!({"name": "Bar width"}), TIMEOUT).await.unwrap();
+        connection.request("turn/start", json!({"input": [{"type": "text", "text": "fixture:name"}]}), TIMEOUT).await.unwrap();
+        let (seen, _) = turn(&connection, &mut incoming).await;
+        connection.close();
+        format!("{seen:?}")
+    });
+
+    assert!(seen.contains("Bar width"), "{seen}");
+}
+
 const NOTE: &str = "VCX note, not part of the request: This chat's project folder is /tmp/atlas: cd there before working on it.";
 
 /// What a Claude that `accepts` or refuses the hook got from a prompt with a note.

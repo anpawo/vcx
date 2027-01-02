@@ -3,6 +3,7 @@
 use super::{Object, Row, Session, new_id};
 use crate::fleet;
 use serde_json::{Value, json};
+use std::path::Path;
 
 impl Session {
     pub fn rows(&self) -> &[Row] {
@@ -36,6 +37,16 @@ impl Session {
         });
         let Value::Object(object) = value else { unreachable!("a JSON object literal") };
         object
+    }
+
+    /// The name his windows show (`vcx_config::name`), `None` while nothing names it yet.
+    pub fn window_name(&self) -> Option<String> {
+        let goal = vcx_config::name::task(Path::new(&fleet::task_path(&self.fleet_context_file)));
+        let prompt = self.rows.iter().find(|row| row.kind == "user").map(|row| {
+            let parts = row.items.iter().filter_map(|id| self.items.get(id)).filter_map(|item| item.get("content")?.as_array()).flatten();
+            parts.filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n")
+        });
+        vcx_config::name::given(Some(&fleet::context(&self.fleet_context_file)), goal.as_deref(), prompt.as_deref())
     }
 
     pub fn snapshot(&mut self) -> Object {

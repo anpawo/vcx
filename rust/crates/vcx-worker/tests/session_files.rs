@@ -29,12 +29,23 @@ fn meta<'a>(state: &'a SessionState, key: &str) -> &'a Value {
     state.meta.get(key).unwrap_or(&Value::Null)
 }
 
-/// What the fixture said it was opened with, in answer to `fixture:opened`.
-fn opened(held: &mut Held) -> Value {
-    held.turn(OPENED);
+fn answers(state: &SessionState) -> usize {
+    state.rows.iter().filter(|row| row.kind == "assistant").count()
+}
+
+/// The words of the answer to `prompt`, in a first turn or a later one.
+fn answer(held: &mut Held, prompt: &str) -> String {
+    let before = answers(held.replica.state().unwrap());
+    held.lease.perform(&held.peer.client, "send", vcx_conformance::peer::prompt(prompt)).expect("the worker takes the prompt");
+    held.follow(|state| meta(state, "busy") == false && answers(state) > before);
     let state = held.replica.state().unwrap();
     let row = state.rows.iter().rev().find(|row| row.kind == "assistant").unwrap();
-    serde_json::from_str(state.items[&row.items[0]]["text"].as_str().unwrap()).unwrap()
+    state.items[&row.items[0]]["text"].as_str().unwrap().to_owned()
+}
+
+/// What the fixture said it was opened with, in answer to `fixture:opened`.
+fn opened(held: &mut Held) -> Value {
+    serde_json::from_str(&answer(held, OPENED)).unwrap()
 }
 
 fn fleet_file(state: &SessionState) -> PathBuf {
@@ -67,6 +78,24 @@ fn the_agent_runs_with_its_own_sessions_files_which_the_metadata_names() {
     assert_eq!(environment, json!({"FLEET_CONTEXT_FILE": fleet, "VCX_PROGRESS_FILE": meta(state, "progressFile"), "VCX_TASK_FILE": meta(state, "taskFile")}));
     assert_ne!(Some(fleet.to_string_lossy().into_owned()), std::env::var("FLEET_CONTEXT_FILE").ok(), "never the worker's inherited Fleet file");
     assert!(fleet.parent().unwrap().is_dir());
+}
+
+#[test]
+fn claude_is_named_as_the_window_is_and_again_each_time_the_label_changes() {
+    let worker = RustWorker::start_provider(Path::new(env!("CARGO_BIN_EXE_vcx-worker")), "claude-name", "claude", &vcx_testkit::fake(&["claude"]), &json!({}));
+    let mut held = held(&worker);
+    let fleet = fleet_file(held.replica.state().unwrap());
+    let mut names = Vec::new();
+
+    answer(&mut held, "rebuild the whole thing in rust today");
+    names.push(answer(&mut held, "fixture:name"));
+    for label in ["Bar width, confirm the axis\n", "Ship feature"] {
+        std::fs::write(&fleet, label).unwrap();
+        answer(&mut held, "a turn publishes the label");
+        names.push(answer(&mut held, "fixture:name"));
+    }
+
+    assert_eq!(names, ["rebuild whole thing", "Bar width, confirm", "Ship feature"]);
 }
 
 #[test]

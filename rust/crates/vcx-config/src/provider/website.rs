@@ -33,6 +33,7 @@ pub(super) const fn facts(name: &'static str, label: &'static str, debate_script
             resume_pointer: false,
             gateguard: false,
             holds: false,
+            named: false,
         },
         skill_prefix: None,
         catalogs: &[],

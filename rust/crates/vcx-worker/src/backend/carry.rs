@@ -146,6 +146,7 @@ impl SessionBackend {
             incoming: RefCell::new(incoming.clone()),
             on_change: RefCell::default(),
             scheduled: Cell::new(false),
+            named: RefCell::default(),
             closed: Cell::new(false),
             started: watch::channel(true).0,
             loading: Cell::new(false),

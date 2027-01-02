@@ -75,6 +75,8 @@ pub struct SessionBackend {
     incoming: RefCell<Option<carry::Stream>>,
     on_change: RefCell<Option<Rc<dyn Fn(Object)>>>,
     scheduled: Cell<bool>,
+    /// The name last given to the agent, and the generation of that agent.
+    named: RefCell<(u64, String)>,
     closed: Cell<bool>,
     started: watch::Sender<bool>,
     loading: Cell<bool>,
@@ -160,6 +162,7 @@ impl SessionBackend {
             incoming: RefCell::default(),
             on_change: RefCell::default(),
             scheduled: Cell::new(false),
+            named: RefCell::default(),
             closed: Cell::new(false),
             started: watch::channel(false).0,
             loading: Cell::new(true),
@@ -249,6 +252,7 @@ impl SessionBackend {
             tokio::time::sleep(PUBLISH_DELAY).await;
             backend.scheduled.set(false);
             backend.publish();
+            backend.name_agent();
         });
     }
 
@@ -259,6 +263,24 @@ impl SessionBackend {
         self.save_checkpoint_noticing();
         self.save_if_changed();
         self.hand_out();
+    }
+
+    /// Gives the agent the window's name once it changed, so the Claude app lists the session under it too.
+    fn name_agent(self: &Rc<Self>) {
+        let name = {
+            let session = self.session.borrow();
+            if self.closed.get() || !session.ready || !session.provider.facts().features.named {
+                return;
+            }
+            session.window_name()
+        };
+        let Some(given) = name.map(|name| (self.generation.get(), name)).filter(|given| *given != *self.named.borrow()) else { return };
+        self.named.replace(given.clone());
+        let naming = Rc::clone(self);
+        self.detach(async move {
+            // A Claude too old to be renamed refuses every time: the next one started is asked again.
+            let _ = naming.request("vcx/name", json!({"name": given.1}), REQUEST_TIMEOUT).await;
+        });
     }
 
     /// Sends the page what changed, with nothing saved first.

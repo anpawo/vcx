@@ -95,6 +95,8 @@ pub struct ClaudeConnection {
     /// The running process took the prompt hook. A process kept across an update is asked again, which Claude accepts.
     hooked: Cell<bool>,
     developer_instructions: RefCell<String>,
+    /// The window's name, which the Claude app shows; empty until VCX gives one.
+    name: RefCell<String>,
     pub history: RefCell<String>,
     first_event: Cell<u64>,
     stop_watch: Cell<u64>,
@@ -138,6 +140,7 @@ impl ClaudeConnection {
             first_prompt: Cell::new(true),
             hooked: Cell::new(false),
             developer_instructions: RefCell::default(),
+            name: RefCell::default(),
             history: RefCell::default(),
             first_event: Cell::new(0),
             stop_watch: Cell::new(0),
@@ -363,6 +366,10 @@ impl ClaudeConnection {
         self.standin.borrow_mut().take();
         self.phone_left.set(false);
         let generation = self.follow(process, lines);
+        // A name given while claude slept reached no process.
+        if !self.name.borrow().is_empty() {
+            self.control(self.renaming())?;
+        }
         if self.options.command.is_none() && std::env::var(REMOTE_CONTROL_VARIABLE).as_deref() != Ok("off") {
             tokio::task::spawn_local(Rc::clone(self).remote_control(generation));
         }

@@ -220,7 +220,7 @@ fn caller(app: &App, request: &Value) -> Option<u64> {
 }
 
 fn name(win: &crate::app::Win) -> String {
-    win.summary.as_ref().map_or_else(|| vcx_cli::fleet::name(None, None, None), crate::tasks::name)
+    win.summary.as_ref().map_or_else(|| vcx_config::name::window(None, None, None), crate::tasks::name)
 }
 
 fn provider(win: &crate::app::Win) -> &'static str {

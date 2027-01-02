@@ -54,6 +54,7 @@ pub(super) const FACTS: Facts = Facts {
         resume_pointer: true,
         gateguard: true,
         holds: false,
+        named: false,
     },
     skill_prefix: Some("$"),
     // His Claude commands run translated for Codex, so their names are mapped too.

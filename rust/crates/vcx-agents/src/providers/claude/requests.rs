@@ -30,6 +30,7 @@ impl ClaudeConnection {
             "turn/interrupt" => self.interrupt(),
             "vcx/sendNow" => self.send_now(&params).await,
             "vcx/mode" => self.change_mode(&params).await,
+            "vcx/name" => self.rename(&params).await,
             "vcx/unsend" => self.unsend(&params).await,
             _ => Err(failure(format!("Unsupported Claude action: {method}"))),
         }
@@ -135,6 +136,19 @@ impl ClaudeConnection {
         }
         self.stream.borrow_mut().mode = value;
         Ok(Value::Object(result))
+    }
+
+    /// claude hands the name to its Remote Control session, and a name set by its host is never replaced by a generated one.
+    async fn rename(&self, params: &Object) -> Answer {
+        *self.name.borrow_mut() = text(params, "name").unwrap_or_default().to_owned();
+        if !self.running() {
+            return Ok(json!({}));
+        }
+        self.control_result(self.renaming(), CONTROL_TIMEOUT).await.map(Value::Object)
+    }
+
+    pub(super) fn renaming(&self) -> Value {
+        json!({"subtype": "rename_session", "title": *self.name.borrow(), "source": "host"})
     }
 
     /// Claude drops a prompt only while it waits in its queue; once the turn took it in, it answers cancelled: false.

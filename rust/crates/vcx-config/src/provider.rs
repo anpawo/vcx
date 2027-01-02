@@ -142,6 +142,8 @@ pub struct Features {
     pub gateguard: bool,
     /// Its hook makes it wait at its next tool call while the Mac is saturated (`vcx-app/src/hold.rs`).
     pub holds: bool,
+    /// It shows the session elsewhere under a name of its own (the Claude app), which VCX sets (`vcx/name`).
+    pub named: bool,
 }
 
 /// A terminal's own command list.

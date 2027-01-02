@@ -65,6 +65,7 @@ pub(super) const FACTS: Facts = Facts {
         resume_pointer: false,
         gateguard: true,
         holds: true,
+        named: true,
     },
     skill_prefix: Some("/"),
     catalogs: &[&COMMANDS],

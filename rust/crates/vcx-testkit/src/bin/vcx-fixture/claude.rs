@@ -4,11 +4,24 @@ use crate::wire::{messages, receive, send};
 use serde_json::{Value, json};
 use std::process::ExitCode;
 
+/// The prompt answered with the name VCX last gave the session.
+const NAME: &str = "fixture:name";
+
 pub fn run(_: &[String]) -> ExitCode {
+    let (mut name, mut turns) = (String::new(), 0);
     for message in messages() {
         match message["type"].as_str() {
-            Some("control_request") => control(&message),
-            Some("user") => turn(&message),
+            Some("control_request") => {
+                if message["request"]["subtype"] == "rename_session" {
+                    name = message["request"]["title"].as_str().unwrap_or_default().to_owned();
+                }
+                control(&message);
+            }
+            Some("user") => {
+                turns += 1;
+                let texts = texts(&message);
+                turn(turns, &if texts.iter().any(|text| text == NAME) { name.clone() } else { texts.concat() });
+            }
             _ => {}
         }
     }
@@ -30,14 +43,14 @@ fn control(message: &Value) {
     send(&json!({"type": "control_response", "response": {"subtype": "success", "request_id": message["request_id"], "response": response}}));
 }
 
-fn turn(message: &Value) {
-    let answer: String = texts(message).concat();
+fn turn(number: usize, answer: &str) {
+    let id = format!("msg-{number}");
     let stream = |event: Value| send(&json!({"type": "stream_event", "event": event}));
     send(&json!({"type": "system", "subtype": "init", "model": "test-claude"}));
-    stream(json!({"type": "message_start", "message": {"id": "msg-1"}}));
+    stream(json!({"type": "message_start", "message": {"id": id}}));
     stream(json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}));
     stream(json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": answer}}));
-    send(&json!({"type": "assistant", "message": {"id": "msg-1", "content": [{"type": "text", "text": answer}]}}));
+    send(&json!({"type": "assistant", "message": {"id": id, "content": [{"type": "text", "text": answer}]}}));
     send(&json!({"type": "result", "is_error": false, "result": answer}));
 }
 

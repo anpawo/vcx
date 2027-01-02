@@ -1,6 +1,7 @@
 // A picture shown beside the pointer, or opened whole.
 
 import { $, make } from '../dom.js';
+import { resetZoom } from './picture-zoom.js';
 import { data, shared } from './state.js';
 
 const HOVER_PREVIEW_GAP_PX = 8;
@@ -75,6 +76,7 @@ export function preview(source) {
   hideImageHover();
   const overlay = $('preview');
   overlay.querySelector('img').src = source;
+  resetZoom();
   // A close still running is dropped, or its end would hide the popup just opened.
   if (overlay.closing) overlay.getAnimations({ subtree: true }).forEach(motion => motion.cancel());
   overlay.closing = null;

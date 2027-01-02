@@ -1074,6 +1074,40 @@ fn copies_the_previewed_picture_on_a_click_and_shows_it_was_copied(page: &Page) 
     check(held >= COPIED_IMAGE_SHOWN, format!("the Copied label went after {held:?}"))
 }
 
+fn zooms_the_previewed_picture_at_the_pointer_and_drags_it_without_copying(page: &Page) -> Result<(), String> {
+    let picture = page.picture();
+    let item = json!({"id": "u1", "type": "userMessage", "content": [{"type": "localImage", "path": picture}]});
+    page.show(json!({"rows": [{"id": "R1", "kind": "user", "items": [item]}]}))?;
+    page.until("the picture to load", "document.querySelector('.picture img')?.naturalWidth", |width| width == 1)?;
+    page.click(".picture")?;
+    page.eval(FINISH_MOTION)?;
+    // The test's picture is one pixel: drawn as large as a screenshot, it can outgrow the window.
+    page.eval("(() => { const image = document.querySelector('#preview img'); image.style.width = image.style.height = '400px'; return 0; })()")?;
+    let pointed = "(() => { const box = document.querySelector('#preview img').getBoundingClientRect(); return {width: Math.round(box.width), at: (innerWidth / 2 + 100 - box.left) / box.width, left: Math.round(box.left)}; })()";
+
+    let before = page.eval(pointed)?;
+    page.eval("document.querySelector('#preview img').dispatchEvent(new WheelEvent('wheel', {deltaY: -100 * Math.log(4), ctrlKey: true, clientX: innerWidth / 2 + 100, clientY: innerHeight / 2, bubbles: true, cancelable: true}))")?;
+    let zoomed = page.eval(pointed)?;
+    page.eval("(() => { const image = document.querySelector('#preview img'); const at = (kind, x) => image.dispatchEvent(new MouseEvent(kind, {button: 0, clientX: x, clientY: 300, bubbles: true, cancelable: true})); at('mousedown', 300); at('mousemove', 350); at('mouseup', 350); at('click', 350); return 0; })()")?;
+    let dragged = page.eval(pointed)?;
+    let after_drag = page.eval("({open: !document.getElementById('preview').hidden && !document.getElementById('preview').classList.contains('closing'), copied: !!document.querySelector('#preview .copied')})")?;
+    page.press(Key::Escape, NONE)?;
+    page.eval(FINISH_MOTION)?;
+    page.until("the preview to close", "document.getElementById('preview').hidden", |hidden| hidden == true)?;
+    page.click(".picture")?;
+    page.eval(FINISH_MOTION)?;
+    let reopened = page.eval(pointed)?;
+    page.eval("(() => { const image = document.querySelector('#preview img'); image.style.width = image.style.height = ''; return 0; })()")?;
+    page.press(Key::Escape, NONE)?;
+    page.eval(FINISH_MOTION)?;
+
+    let near = |a: &Value, b: &Value| (a.as_f64().unwrap() - b.as_f64().unwrap()).abs() < 0.01;
+    check(before["width"] == 400 && zoomed["width"] == 1600 && near(&before["at"], &zoomed["at"]), format!("the zoom went from {before} to {zoomed}"))?;
+    check(dragged["left"].as_i64().unwrap() - zoomed["left"].as_i64().unwrap() == 50, format!("the drag moved {zoomed} to {dragged}"))?;
+    check(after_drag == json!({"open": true, "copied": false}), format!("after the drag the preview is {after_drag}"))?;
+    check(reopened["width"] == 400, format!("opened again, the picture is {reopened}"))
+}
+
 fn copies_a_cell_on_command_click_and_its_row_on_command_double_click(page: &Page) -> Result<(), String> {
     let table = "| Name | Site |\n|---|---|\n| alpha | [web](https://example.com/a) |\n| beta | two |";
     page.show(json!({"rows": [user("R1", "table"), assistant("R2", table, true)]}))?;
@@ -1369,7 +1403,8 @@ fn finds_a_match_in_a_section_far_from_the_view_and_lands_on_it(page: &Page) -> 
 
 type Test = fn(&Page) -> Result<(), String>;
 
-const TESTS: [(&str, Test); 55] = [
+const TESTS: [(&str, Test); 56] = [
+    ("zooms_the_previewed_picture_at_the_pointer_and_drags_it_without_copying", zooms_the_previewed_picture_at_the_pointer_and_drags_it_without_copying),
     ("leaves_the_answer_in_place_when_the_question_s_hook_arrives_mid_turn", leaves_the_answer_in_place_when_the_question_s_hook_arrives_mid_turn),
     ("streams_the_first_chunk_in_the_chat_before_any_tool_starts", streams_the_first_chunk_in_the_chat_before_any_tool_starts),
     ("keeps_the_actions_on_the_left_of_the_hooks_and_above_them_in_the_popup", keeps_the_actions_on_the_left_of_the_hooks_and_above_them_in_the_popup),

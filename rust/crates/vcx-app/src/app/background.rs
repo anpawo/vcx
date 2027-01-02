@@ -1,5 +1,5 @@
 //! The app's side of background sessions (`crate::background`): sent from a window or started from a prompt, kept across
-//! launches and updates, listed on every page, reported once all have stopped, opened in a window by a click.
+//! launches and updates, listed in the window they report to, reported once all have stopped, opened in a window by a click.
 //! A live one sits with the linked sessions, with no host.
 
 use super::{App, AppEvent, Saved, linked::Linked};
@@ -116,7 +116,8 @@ impl App {
         let now = Instant::now();
         let card = |entry: &Saved, state, reason, reply, since| Card {
             id: entry.session_id.clone(), name: entry.detached.clone().unwrap_or_default(), cwd: entry.cwd.clone(), record: entry.record_id.clone(),
-            report_to: entry.background.as_ref().and_then(|background| background.report_to.clone()), state, reason, reply, since,
+            report_to: entry.background.as_ref().and_then(|background| background.report_to.clone()),
+            reported: entry.background.as_ref().is_some_and(|background| background.reported), state, reason, reply, since,
         };
         let live = self.linked.values().filter(|link| link.entry.background.is_some()).map(|link| {
             let (state, reason) = self.judged(link, now);
@@ -175,7 +176,7 @@ impl App {
         hosts.dedup();
         for host in hosts {
             let group: Vec<&Card> = cards.iter().filter(|card| card.report_to.as_ref() == Some(&host)).collect();
-            let unreported: Vec<Card> = group.iter().filter(|card| !self.is_reported(&card.id)).map(|card| (*card).clone()).collect();
+            let unreported: Vec<Card> = group.iter().filter(|card| !card.reported).map(|card| (*card).clone()).collect();
             let free = |win: &&super::Win| win.session_id == host && win.summary.as_ref().is_some_and(|summary| summary.idle && !summary.deciding);
             let Some(win) = self.windows.values().find(free) else { continue };
             if unreported.is_empty() || group.iter().any(|card| card.state.runs()) {
@@ -193,11 +194,7 @@ impl App {
         }
     }
 
-    fn is_reported(&self, id: &str) -> bool {
-        self.linked.values().map(|link| &link.entry).chain(&self.settled).any(|entry| entry.session_id == id && entry.background.as_ref().is_some_and(|background| background.reported))
-    }
-
-    /// Gives every page the list, with the other apps' of an update under way.
+    /// Gives each page the sessions that report to it, with the other apps' of an update under way.
     pub(super) fn show_background(&mut self) {
         let mut sessions: Vec<Value> = self.background_cards().iter().map(Card::to_json).collect();
         for (record, _) in self.peers() {
@@ -207,12 +204,15 @@ impl App {
                 }
             }
         }
-        let message = json!({"type": "background", "sessions": sessions});
         let mut changed = false;
-        for win in self.windows.values_mut().filter(|win| win.background_shown != message) {
-            win.pane.to_page(&message);
-            win.background_shown = message.clone();
-            changed = true;
+        for win in self.windows.values_mut() {
+            let own: Vec<&Value> = sessions.iter().filter(|session| session["reportTo"] == win.session_id.as_str()).collect();
+            let message = json!({"type": "background", "sessions": own});
+            if win.background_shown != message {
+                win.pane.to_page(&message);
+                win.background_shown = message;
+                changed = true;
+            }
         }
         if changed {
             self.schedule_publish();
@@ -243,16 +243,30 @@ impl App {
         self.show_background();
     }
 
-    /// Takes the finished and crashed ones off the list. A crashed one whose worker still runs stays in the task bar.
-    pub(super) fn clear_background(&mut self) {
+    /// Takes the stopped ones `host` was told of off its list. A crashed one whose worker still runs stays in the task bar.
+    pub(super) fn clear_background(&mut self, host: &str) {
         let now = Instant::now();
-        self.settled.clear();
-        let crashed: Vec<u64> = self.linked.iter().filter(|(_, link)| link.entry.background.is_some() && self.judged(link, now).0 == State::Crashed).map(|(&key, _)| key).collect();
+        let told = |entry: &Saved| entry.background.as_ref().is_some_and(|background| background.reported && background.reports_to(host));
+        self.settled.retain(|entry| !told(entry));
+        let crashed: Vec<u64> = self.linked.iter().filter(|(_, link)| told(&link.entry) && self.judged(link, now).0 == State::Crashed).map(|(&key, _)| key).collect();
         for key in crashed {
             self.detach_link(key);
         }
         self.save_now();
         self.show_background();
+    }
+
+    /// `host` is over and no window lists its background sessions any more: each gets a card of its own in the task bar.
+    pub(super) fn release_background_of(&mut self, host: &str) {
+        let ours = |entry: &Saved| entry.background.as_ref().is_some_and(|background| background.reports_to(host));
+        let live: Vec<u64> = self.linked.iter().filter(|(_, link)| ours(&link.entry)).map(|(&key, _)| key).collect();
+        for key in live {
+            self.linked.get_mut(&key).expect("just listed").entry.background = None;
+            self.detach_link(key);
+        }
+        let (released, kept): (Vec<Saved>, Vec<Saved>) = std::mem::take(&mut self.settled).into_iter().partition(ours);
+        self.settled = kept;
+        self.detached.extend(released.into_iter().filter(|entry| entry.record_id.is_some()).map(|entry| Saved { background: None, ..entry }));
     }
 
     /// The background sessions' states as `follow_states` reads a window's: id and Fleet's word.

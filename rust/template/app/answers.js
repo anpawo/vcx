@@ -87,6 +87,8 @@ export function showSessionLinks(entries) {
 function morph(prose, html) {
   if (sources.get(prose) === html) return;
   sources.set(prose, html);
+  // Not one of the answer's blocks: `settle` puts it back.
+  prose.querySelector(':scope > #background')?.remove();
   const fresh = document.createElement('template');
   fresh.innerHTML = html;
   if (!prose.firstChild) {

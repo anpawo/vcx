@@ -11,7 +11,7 @@ import { drawBar, showAgents, showUpdateWords } from './chrome/bar.js';
 import { drawPermission } from './chrome/permission.js';
 import { close, drawPopover } from './chrome/popovers.js';
 import { drawTasks } from './chrome/tasks.js';
-import { backgroundDump, backgroundPanel, drawBackground } from './chrome/background.js';
+import { backgroundDump, drawBackground } from './chrome/background.js';
 import { flowing } from './chrome/column-flow.js';
 import { drawSession, sessionPanel } from './chrome/capabilities.js';
 import { drawMachine, machinePanel } from './chrome/machine-panel.js';
@@ -100,7 +100,7 @@ function place() {
   // The left column: Sessions over Models over the machine's memory and disk.
   const left = make('div');
   left.id = 'side-left';
-  left.append(sessionPanel(header, tasks, backgroundPanel()), modelsPanel(), machinePanel());
+  left.append(sessionPanel(header, tasks), modelsPanel(), machinePanel());
   document.body.append(left, layer, veil, settingsSheet(), ask, words, agentsList(), linkedPeek(), chatPopup());
   wideSessions(drawTasks);
 }

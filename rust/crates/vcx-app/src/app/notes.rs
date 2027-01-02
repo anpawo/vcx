@@ -82,7 +82,10 @@ impl App {
                     speech.hush(key);
                 }
             }
-            Note::ClearBackground => self.clear_background(),
+            Note::ClearBackground => {
+                let host = win.session_id.clone();
+                self.clear_background(&host);
+            }
             Note::LinkedAnswer { session, params } => {
                 let host = win.session_id.clone();
                 self.answer_linked(&host, &session, params);

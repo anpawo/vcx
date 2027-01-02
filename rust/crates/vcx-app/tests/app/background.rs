@@ -1,4 +1,4 @@
-//! Background sessions: no window, attached to no other session, listed on every page with how each one goes.
+//! Background sessions: no window, attached to no other session, listed in the window they report to with how each one goes.
 
 use super::*;
 
@@ -100,6 +100,7 @@ fn shows_a_background_session_whose_worker_dies_mid_turn_as_crashed_until_cleare
 
     let crashed = run.wait_for(|report| shows(report, &home, &["crashed"]));
     assert!(shown(&crashed, &home)[0].1.contains("Its worker died mid-turn"), "{:?}", shown(&crashed, &home));
+    run.wait_for(|_| run.ask(&json!({"evaluate": {"to": home, "script": "!document.querySelector('#background .clear').hidden"}})).is_some_and(|shown| shown.to_string().contains("true")));
     run.ask(&json!({"evaluate": {"to": home, "script": "document.querySelector('#background .clear').click(), true"}})).unwrap();
     run.wait_for(|report| shows(report, &home, &[]));
 }
@@ -146,4 +147,22 @@ fn keeps_background_sessions_through_a_live_update() {
     assert_eq!(run.worker_pids().len(), workers);
     let listed: Value = serde_json::from_slice(&run.cli(&["--background-sessions"]).stdout).unwrap();
     assert_eq!((listed.as_array().unwrap().len(), &listed[0]["sessionId"]), (1, &json!(id)));
+}
+
+#[test]
+fn lists_background_sessions_only_where_they_report_and_gives_them_a_card_once_that_window_closes() {
+    let mut run = run_with_records("bg-host");
+    let home = start_with_window(&mut run);
+    let other = open(&run, &run.folder("other"), "other");
+    run.wait_for(|report| windows(report).iter().any(|win| win["sessionId"] == other && drew_turns(win, 1)));
+    let id = in_background(&run, &["--start-background", run.folder("long").to_str().unwrap(), "--report-to", &home, "fixture:hold"]);
+    let listed = run.wait_for(|report| shows(report, &home, &["working"]));
+    assert!(shows(&listed, &other, &[]), "listed in a window it does not report to");
+
+    let closed = run.cli(&["--close", &home]);
+
+    assert!(closed.status.success(), "{}", text(&closed));
+    run.wait_for(|report| windows(report).len() == 1 && windows(report)[0]["page"]["tasks"].as_array().is_some_and(|cards| cards.iter().any(|card| card["state"] == "detached")));
+    let left: Value = serde_json::from_slice(&run.cli(&["--background-sessions"]).stdout).unwrap();
+    assert_eq!(left, json!([]), "{id} still runs for a window that is gone");
 }

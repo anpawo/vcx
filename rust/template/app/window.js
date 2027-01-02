@@ -4,6 +4,7 @@ import { list, transcript } from './page.js';
 import { questionText } from './prompts.js';
 import { busyAt, ended, parts, place, sectionChildren, sectionNode, sections, spokenRows } from './sections.js';
 import { measureQuestions } from './pinned.js';
+import { placeBackground } from '../chrome/background.js';
 import { data, drawnFrom, FOLDED_QUESTION_LINES, live, rows, sectionNodes, shared, turnRows } from './state.js';
 
 // A table column too wide for the room shares it with the other long ones, never narrower than this.
@@ -180,6 +181,7 @@ export function arrange() {
 }
 
 export function settle() {
+  placeBackground();
   for (const card of list.querySelectorAll('.prose .table:not([data-fitted])')) fitTable(card);
   measureQuestions();
 }

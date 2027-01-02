@@ -55,6 +55,10 @@ impl Background {
         })
     }
 
+    pub fn reports_to(&self, host: &str) -> bool {
+        self.report_to.as_deref() == Some(host)
+    }
+
     pub fn to_json(&self) -> Value {
         let outcome = self.outcome.as_ref().map(|outcome| json!({"problem": outcome.problem, "reply": outcome.reply, "at": outcome.at}));
         json!({"reportTo": self.report_to, "reported": self.reported, "outcome": outcome})
@@ -212,7 +216,7 @@ impl Watch {
     }
 }
 
-/// One background session as every window's page lists it.
+/// One background session as the page of the window it reports to lists it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Card {
     pub id: String,
@@ -220,6 +224,7 @@ pub struct Card {
     pub cwd: String,
     pub record: Option<String>,
     pub report_to: Option<String>,
+    pub reported: bool,
     pub state: State,
     pub reason: Option<String>,
     pub reply: String,
@@ -229,7 +234,7 @@ pub struct Card {
 
 impl Card {
     pub fn to_json(&self) -> Value {
-        json!({"sessionId": self.id, "name": self.name, "cwd": self.cwd, "recordId": self.record, "reportTo": self.report_to,
+        json!({"sessionId": self.id, "name": self.name, "cwd": self.cwd, "recordId": self.record, "reportTo": self.report_to, "reported": self.reported,
             "state": self.state.name(), "reason": self.reason, "since": self.since.round()})
     }
 }
@@ -336,7 +341,7 @@ mod tests {
 
     #[test]
     fn reports_every_session_with_its_state_and_reply_cut_to_length() {
-        let card = |name: &str, state, reason: Option<&str>, reply: String| Card { id: "0123456789".into(), name: name.into(), cwd: "/p".into(), record: Some("R".into()), report_to: None, state, reason: reason.map(str::to_owned), reply, since: 0.0 };
+        let card = |name: &str, state, reason: Option<&str>, reply: String| Card { id: "0123456789".into(), name: name.into(), cwd: "/p".into(), record: Some("R".into()), report_to: None, reported: false, state, reason: reason.map(str::to_owned), reply, since: 0.0 };
 
         let text = report(&[card("Fix tests", State::Done, None, "é".repeat(REPLY_CHARS + 1)), card("Port parser", State::Crashed, Some("Turn failed."), String::new())]);
 

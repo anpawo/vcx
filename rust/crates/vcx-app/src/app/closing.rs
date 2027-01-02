@@ -97,6 +97,7 @@ impl App {
             self.keys.remove(&win.window.id());
             win.pane.release();
             self.detach_links_to(&win.session_id);
+            self.release_background_of(&win.session_id);
             self.save_now();
             return self.leave_after_last();
         };
@@ -145,8 +146,11 @@ impl App {
         }
         self.windows.clear();
         self.ending.clear();
-        // The background sessions run on, listed again at the next launch.
-        let background: Vec<windows::Saved> = self.linked.values().map(|link| &link.entry).filter(|entry| entry.background.is_some()).chain(&self.settled).cloned().collect();
+        // The background sessions run on. Those that report to a window ended here have a card of their own at the next launch.
+        let background: Vec<windows::Saved> = self.linked.values().map(|link| &link.entry).filter(|entry| entry.background.is_some()).chain(&self.settled).cloned().map(|mut entry| {
+            entry.background = entry.background.filter(|background| background.report_to.is_none());
+            entry
+        }).collect();
         let saved = windows::write(&self.homes.windows(), &background);
         let _ = fleet::publish(&self.homes.fleet(), std::process::id(), None);
         let _ = std::fs::remove_file(self.homes.control());

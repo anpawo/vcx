@@ -1383,7 +1383,7 @@ fn changes_the_task_list_of_a_hidden_window_without_motion(page: &Page) -> Resul
 fn lands_what_waited_and_says_it_is_drawn_before_its_window_comes_up(page: &Page) -> Result<(), String> {
     page.show(&demo()?)?;
     page.eval("[window.frames_asked = [], window.real_frame = requestAnimationFrame, window.requestAnimationFrame = step => frames_asked.push(step)].length")?;
-    page.deliver(json!({"type": "background", "sessions": [{"sessionId": "B1", "name": "Nightly", "state": "working", "since": 1}]}))?;
+    page.deliver(json!({"type": "linkedSessions", "sessions": [{"id": "A1", "name": "Nightly", "state": "ready", "question": "<p>Ship it?</p>", "lines": []}]}))?;
     let ending = "document.getAnimations().filter(motion => motion.playState === 'running' && motion.effect.getComputedTiming().endTime !== Infinity).length";
     let waiting = page.eval(ending)?;
 
@@ -2554,6 +2554,7 @@ fn lists_the_background_sessions_in_the_newest_answer_over_its_band_and_opens_on
         session("A1", "Port the parser", "working", None), session("B2", "Fix flaky tests", "waiting", None),
         session("C3", "Update docs", "crashed", Some("Its worker died 4 times.")), session("D4", "Rename the API", "done", None),
     ]}))?;
+    same(&page.eval("document.querySelector('#background').getAnimations({ subtree: true }).filter(motion => !(motion instanceof CSSTransition)).length")?, json!(0), "the motions that would leave it blank in a covered window")?;
     page.settle()?;
     same(&page.dump()?["background"], json!([
         {"name": "Update docs", "state": "crashed", "text": "Crashed: Its worker died 4 times."}, {"name": "Fix flaky tests", "state": "waiting", "text": "Waiting for you"},

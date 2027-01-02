@@ -85,7 +85,7 @@ function reorder(holder, wanted) {
   if (places.every((card, at) => card === wanted[at])) return;
   const tops = new Map(places.map(card => [card, card.offsetTop]));
   holder.append(...wanted);
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   for (const [card, top] of tops) {
     const by = top - card.offsetTop;
     if (by) card.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: GROW_MS, easing: 'ease-out' });
@@ -94,11 +94,13 @@ function reorder(holder, wanted) {
 
 function leave(id, card) {
   card.inert = true;
-  slide(card, false).finished.then(() => {
+  const gone = () => {
     card.remove();
     if (cards.get(id) === card) cards.delete(id);
     placeBackground();
-  });
+  };
+  if (document.hidden) gone();
+  else slide(card, false).finished.then(gone);
 }
 
 export function drawBackground() {
@@ -119,7 +121,8 @@ export function drawBackground() {
   if (sessions.length) panel.querySelector('.count').textContent = sessions.length;
   panel.querySelector('.clear').hidden = !sessions.some(session => session.reported && session.state === 'crashed');
   placeBackground();
-  for (const card of added) slide(card, true);
+  // A covered window draws no frames: a motion there would hold the cards at its first one, blank.
+  if (!document.hidden) for (const card of added) slide(card, true);
 }
 
 export function backgroundDump() {

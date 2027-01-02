@@ -122,6 +122,11 @@ impl Project {
         }
     }
 
+    pub fn any_completed(&self, mut matches: impl FnMut(&str) -> bool) -> bool {
+        let done = fs::read_to_string(self.done_file()).unwrap_or_default();
+        items(&done).iter().any(|item| item.ticked && matches(item.text))
+    }
+
     fn done_file(&self) -> PathBuf {
         named(self.folder(), DONE_FILE)
     }
@@ -365,6 +370,15 @@ mod tests {
 
         assert_eq!(todo(&project), "# Todo\n\n- [ ] First\n\n## Later\n\n- [ ] Third\n");
         assert_eq!(done(&project), "## DAY: Later\n\n- [x] Second: why\n  - [x] a step\n\n  a note\n");
+    }
+
+    #[test]
+    fn checks_only_completed_project_items_outside_code_blocks() {
+        let project = project("completed", "- [ ] Open task\n");
+        fs::write(project.done_file(), "- [x] Finished task\n- [ ] Pending task\n~~~\n- [x] Example task\n~~~\n").unwrap();
+
+        assert!(project.any_completed(|line| line == "Finished task"));
+        assert!(!project.any_completed(|line| line != "Finished task"));
     }
 
     #[test]

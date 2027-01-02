@@ -22,7 +22,7 @@ const WOKEN_POLL: Duration = Duration::from_secs(2);
 /// model fits its 6 GB, so a server awake there blocks the others.
 const PC_ADDRESS: &str = "mr-msi";
 const PC_SSH: &str = "mr-msi";
-const PC_LLAMA: [(u16, &str); 3] = [(8080, "Qwen3.6"), (8090, "Gemma (the evolve loop)"), (8091, "Qwen3.6 heretic")];
+const PC_LLAMA: [(u16, &str); 1] = [(8090, "Gemma")];
 const PC_CHECK_STOP: Duration = Duration::from_secs(15);
 const PC_UNREADABLE: &str = "VCX could not check that the PC is free";
 const PC_EXTENSA: u16 = 8087;
@@ -235,7 +235,7 @@ impl<'a> Report<'a> {
 mod tests {
     use super::*;
 
-    const PC_QWEN: &str = "http://mr-msi:8080/v1/chat/completions";
+    const PC_GEMMA: &str = "http://mr-msi:8090/v1/chat/completions";
     const OTHER_OLLAMA: &str = "http://192.0.2.1:11434/api/chat";
     const OFF: (&str, &str) = ("", "");
     const ASLEEP: (&str, &str) = (r#"{"is_sleeping":true}"#, "");
@@ -248,7 +248,7 @@ mod tests {
         Json::from([("qwenURL", url.into()), ("qwenProxy", "".into()), ("qwenWake", wakes.into())])
     }
 
-    fn printed(benchmarks: u8, llama: [(&str, &str); 3], ollama: &str, extensa: (&str, &str)) -> String {
+    fn printed(benchmarks: u8, llama: [(&str, &str); 1], ollama: &str, extensa: (&str, &str)) -> String {
         let servers = llama.map(|(props, slots)| format!("{props}\n{slots}")).join("\n");
         format!("       {benchmarks}\n{servers}\n{ollama}\n{}\n{}\n", extensa.0, extensa.1)
     }
@@ -308,7 +308,7 @@ mod tests {
 
     #[test]
     fn a_pc_whose_other_models_sleep_or_are_off_is_free() {
-        let reasons = [ASLEEP, IDLE, OFF].map(|qwen| pc_busy(PC_QWEN, exits(0, &printed(0, [qwen, ASLEEP, OFF], EMPTY_OLLAMA, OFF))));
+        let reasons = [ASLEEP, IDLE, OFF].map(|gemma| pc_busy(PC_GEMMA, exits(0, &printed(0, [gemma], EMPTY_OLLAMA, OFF))));
 
         assert_eq!(reasons, [None, None, None]);
     }
@@ -317,15 +317,14 @@ mod tests {
     fn a_pc_is_busy_with_a_benchmark_a_research_model_or_another_request() {
         let holds = |llama, ollama| exits(0, &printed(0, llama, ollama, OFF));
         let outputs = [
-            exits(0, &printed(1, [OFF; 3], EMPTY_OLLAMA, OFF)), holds([OFF, IDLE, OFF], EMPTY_OLLAMA), holds([OFF, OFF, LOADING], EMPTY_OLLAMA), holds([WORKING, OFF, OFF], EMPTY_OLLAMA),
-            holds([OFF; 3], r#"{"models":[{"name":"qwen3.5-9b-abl"}]}"#), exits(255, ""),
+            exits(0, &printed(1, [OFF], EMPTY_OLLAMA, OFF)), holds([WORKING], EMPTY_OLLAMA), holds([LOADING], EMPTY_OLLAMA),
+            holds([OFF], r#"{"models":[{"name":"qwen3.5-9b-abl"}]}"#), exits(255, ""),
         ];
 
-        let reasons = outputs.map(|output| pc_busy(PC_QWEN, output).unwrap());
+        let reasons = outputs.map(|output| pc_busy(PC_GEMMA, output).unwrap());
 
         assert_eq!(reasons, [
-            "a benchmark runs on the PC", "Gemma (the evolve loop) holds the GPU", "Qwen3.6 heretic holds the GPU", "Qwen3.6 is answering another request",
-            "ollama holds a model on the GPU", PC_UNREADABLE,
+            "a benchmark runs on the PC", "Gemma is answering another request", "Gemma is answering another request", "ollama holds a model on the GPU", PC_UNREADABLE,
         ]);
     }
 
@@ -334,27 +333,27 @@ mod tests {
         const HEALTH: &str = r#"{"status":"ok","sleeping":false}"#;
         let url = "http://mr-msi:8087/v1/chat/completions";
 
-        let reasons = [(HEALTH, ""), (HEALTH, r#"{"status":"awake"}"#), OFF].map(|extensa| pc_busy(url, exits(0, &printed(0, [OFF; 3], EMPTY_OLLAMA, extensa))));
+        let reasons = [(HEALTH, ""), (HEALTH, r#"{"status":"awake"}"#), OFF].map(|extensa| pc_busy(url, exits(0, &printed(0, [OFF], EMPTY_OLLAMA, extensa))));
 
         assert_eq!(reasons, [Some("Qwen4 is answering another request".into()), None, None]);
     }
 
     #[test]
     fn a_model_on_the_pcs_ollama_needs_every_llama_server_asleep() {
-        let reason = pc_busy("http://mr-msi:11434/api/chat", exits(0, &printed(0, [IDLE, OFF, OFF], EMPTY_OLLAMA, OFF)));
+        let reason = pc_busy("http://mr-msi:11434/api/chat", exits(0, &printed(0, [IDLE], EMPTY_OLLAMA, OFF)));
 
-        assert_eq!(reason.as_deref(), Some("Qwen3.6 holds the GPU"));
+        assert_eq!(reason.as_deref(), Some("Gemma holds the GPU"));
     }
 
     #[test]
     fn a_pc_that_answers_ssh_is_told_busy_or_stopped_and_never_woken() {
-        let down = |gemma| vec![exits(7, ""), exits(0, &printed(0, [OFF, gemma, OFF], EMPTY_OLLAMA, OFF))];
+        let down = |gemma| vec![exits(7, ""), exits(0, &printed(0, [gemma], EMPTY_OLLAMA, OFF))];
 
-        let (held, _) = ensured(&settings(PC_QWEN, true), "/bin/sh", down(IDLE));
-        let (stopped, _) = ensured(&settings(PC_QWEN, true), "/bin/sh", down(OFF));
-        let (answering, _) = ensured(&settings(PC_QWEN, true), "/bin/sh", vec![exits(0, ""), exits(0, &printed(2, [OFF; 3], EMPTY_OLLAMA, OFF))]);
+        let (held, _) = ensured(&settings(vcx_config::provider::qwen::URL, true), "/bin/sh", down(IDLE));
+        let (stopped, _) = ensured(&settings(vcx_config::provider::qwen::URL, true), "/bin/sh", down(OFF));
+        let (answering, _) = ensured(&settings(vcx_config::provider::qwen::URL, true), "/bin/sh", vec![exits(0, ""), exits(0, &printed(2, [OFF], EMPTY_OLLAMA, OFF))]);
 
-        assert_eq!(held, Err(Failure::Busy("Qwen is not used: Gemma (the evolve loop) holds the GPU, so the PC stays free for research.".into())));
+        assert_eq!(held, Err(Failure::Busy("Qwen is not used: Gemma holds the GPU, so the PC stays free for research.".into())));
         assert_eq!(stopped, unavailable("Qwen is unavailable: the PC is on, but its Qwen server is stopped."));
         assert_eq!(answering, Err(Failure::Busy("Qwen is not used: a benchmark runs on the PC, so the PC stays free for research.".into())));
     }

@@ -8,15 +8,14 @@ pub const URL: &str = "http://mr-msi:8087/v1/chat/completions";
 pub const PROXY: &str = "socks5h://127.0.0.1:1056";
 pub const MODEL: &str = "qwen4-35b-a3b";
 /// The PC's models and the server each is on: Qwen4 35B A3B NVFP4 on extensa (`qwen4 start`, the default: it is the
-/// one worth the PC's GPU), Qwen3.6 with MTP on llama-server, and the weaker 9B abliterated one on Ollama.
+/// one worth the PC's GPU), the same without its refusals (the PC runs one of the two at a time), and the weaker 9B abliterated one on Ollama.
 pub const PC_MODELS: [(&str, &str); 3] =
-    [(MODEL, URL), ("qwen3.6-35b-a3b", "http://mr-msi:8080/v1/chat/completions"), ("qwen3.5-9b-abl", "http://mr-msi:11434/api/chat")];
+    [(MODEL, URL), ("qwen4-35b-a3b-heretic", URL), ("qwen3.5-9b-abl", "http://mr-msi:11434/api/chat")];
 /// The PC's model servers, in the order the model menu lists them: name, base URL, and the shape it answers in
 /// (`openai` `/v1/models` and `/v1/chat/completions`, or `ollama` `/api/tags` and `/api/chat`). What each one serves is
 /// asked of it, never kept here.
-pub const PC_SERVICES: [(&str, &str, &str); 4] = [
+pub const PC_SERVICES: [(&str, &str, &str); 3] = [
     ("extensa", "http://mr-msi:8087", "openai"),
-    ("llama-server", "http://mr-msi:8080", "openai"),
     ("gemma", "http://mr-msi:8090", "openai"),
     ("ollama", "http://mr-msi:11434", "ollama"),
 ];

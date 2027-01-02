@@ -45,7 +45,7 @@ fn words<'a>(words: impl Iterator<Item = &'a str>, limit: usize) -> String {
 
 /// The prompt's words less punctuation, short words and the little words of English and French, so
 /// "dans m, c quoi les fichiers de clôtures par mail ?" names itself "fichiers clôtures mail", not "dans m, c".
-fn meaningful(prompt: &str) -> impl Iterator<Item = &str> {
+pub fn meaningful(prompt: &str) -> impl Iterator<Item = &str> {
     prompt.split(|c: char| c.is_whitespace() || (c.is_ascii_punctuation() && !"-'/".contains(c))).filter(|word| {
         let lower = word.to_lowercase();
         let stem = lower.rsplit(['\'', '’']).next().unwrap_or_default();

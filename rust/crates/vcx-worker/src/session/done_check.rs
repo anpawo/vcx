@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::path::Path;
 use vcx_agents::hooks::Fed;
+use vcx_config::name::meaningful;
 use vcx_model::{item, markdown};
 use vcx_todos::Project;
 
@@ -108,21 +109,30 @@ impl Session {
 fn repeated_next(body: &str, done: &[String], cwd: &str) -> bool {
     let line = body.trim_end().lines().next_back().unwrap_or_default();
     let question = line.trim_start().trim_start_matches("⟶ Next:").to_lowercase();
+    let project = Project::of(Path::new(cwd));
+    let name = project.as_ref().map_or("", |project| project.name.as_str());
+    let matches = task_matcher(&question, name);
+    done.iter().any(|title| matches(title)) || project.as_ref().is_some_and(|project| project.any_completed(matches))
+}
+
+fn task_matcher<'a>(question: &'a str, project: &str) -> impl Fn(&str) -> bool + 'a {
     let split = |ch: char| !ch.is_alphanumeric();
     let asked: Vec<_> = question.split(split).filter(|word| !word.is_empty()).collect();
-    let matches = |title: &str| {
+    let name = project.to_lowercase();
+    let project_words: HashSet<_> = name.split(split).collect();
+    let keywords: HashSet<_> = asked.iter().copied().filter(|word| !project_words.contains(word) && meaningful(word).next().is_some()).collect();
+    move |title: &str| {
         let title = title.to_lowercase();
         let words: Vec<_> = title.split(split).filter(|word| !word.is_empty()).collect();
-        if words.len() >= PAIR && asked.windows(words.len()).any(|part| part == words) {
+        if words.len() >= PAIR && words.iter().any(|word| keywords.contains(word)) && asked.windows(words.len()).any(|part| part == words) {
             return true;
         }
         // A reworded task needs both a shared phrase and another distinct word.
-        let shared: HashSet<_> = words.iter().copied().filter(|word| word.chars().count() >= MIN_WORD_LENGTH && asked.contains(word)).collect();
+        let shared: HashSet<_> = words.iter().copied().filter(|word| word.chars().count() >= MIN_WORD_LENGTH && keywords.contains(word)).collect();
         shared.len() >= MIN_SHARED_WORDS && words.windows(PAIR).any(|pair| {
             pair.iter().all(|word| shared.contains(word)) && asked.windows(PAIR).any(|part| part == pair)
         })
-    };
-    done.iter().any(|title| matches(title)) || Project::of(Path::new(cwd)).is_some_and(|project| project.any_completed(matches))
+    }
 }
 
 fn check_prompt(ending: &str, open: &[String]) -> String {
@@ -176,6 +186,17 @@ mod tests {
         assert!(proposal("todo", "⟶ Next: Fix camera focus check?").done_check(&[]).is_none());
         assert!(proposal("done", "⟶ Next: Show camera focus settings?").done_check(&[]).is_none());
         assert!(proposal("done", "Fix camera focus check?\n⟶ Next: Ship it?").done_check(&[]).is_none());
+    }
+
+    #[test]
+    fn ignores_the_project_name_and_filler_words_when_comparing_tasks() {
+        let matches = task_matcher("shall i check which parts can ship with photo desk?", "Photo-desk");
+
+        assert!(!matches("Photo Desk"));
+        assert!(!matches("Release Photo-Desk with the installer"));
+        assert!(!matches("Describe which features Photo Desk includes"));
+        assert!(!matches("Show which parts of the order ship first"));
+        assert!(matches("Check which parts can ship with Photo Desk"));
     }
 
     #[test]

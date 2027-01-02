@@ -99,6 +99,23 @@ fn claude_is_named_as_the_window_is_and_again_each_time_the_label_changes() {
 }
 
 #[test]
+fn a_name_given_on_the_phone_stays_over_later_labels_until_a_new_conversation() {
+    let worker = RustWorker::start_provider(Path::new(env!("CARGO_BIN_EXE_vcx-worker")), "phone-name", "claude", &vcx_testkit::fake(&["claude"]), &json!({}));
+    let mut held = held(&worker);
+    let fleet = fleet_file(held.replica.state().unwrap());
+
+    answer(&mut held, "fixture:renamed Trip budget for June");
+    std::fs::write(&fleet, "Ship feature").unwrap();
+    answer(&mut held, "a turn publishes the label");
+    let named = answer(&mut held, "fixture:name");
+    let shown = meta(held.replica.state().unwrap(), "chosenName").clone();
+    held.lease.perform(&held.peer.client, "switchThread", json!({})).expect("a new conversation opens");
+    held.follow(|state| meta(state, "chosenName").is_null());
+
+    assert_eq!((named.as_str(), shown), ("Trip budget for June", json!("Trip budget for June")));
+}
+
+#[test]
 fn the_fleet_label_shows_until_a_new_conversation_and_its_folder_goes_with_the_session() {
     let worker = codex("fleet-label");
     let mut held = held(&worker);

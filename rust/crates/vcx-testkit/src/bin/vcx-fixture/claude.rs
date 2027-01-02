@@ -6,6 +6,8 @@ use std::process::ExitCode;
 
 /// The prompt answered with the name VCX last gave the session.
 const NAME: &str = "fixture:name";
+/// The prompt during which his phone renames the session to what follows.
+const RENAMED: &str = "fixture:renamed ";
 
 pub fn run(_: &[String]) -> ExitCode {
     let (mut name, mut turns) = (String::new(), 0);
@@ -20,6 +22,9 @@ pub fn run(_: &[String]) -> ExitCode {
             Some("user") => {
                 turns += 1;
                 let texts = texts(&message);
+                if let Some(title) = texts.iter().find_map(|text| text.strip_prefix(RENAMED)) {
+                    send(&json!({"type": "system", "subtype": "session_title_changed", "title": title, "renamed_remotely": true}));
+                }
                 turn(turns, &if texts.iter().any(|text| text == NAME) { name.clone() } else { texts.concat() });
             }
             _ => {}

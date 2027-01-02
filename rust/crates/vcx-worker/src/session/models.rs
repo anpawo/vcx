@@ -34,6 +34,7 @@ impl Session {
                 self.background_list = params.get("tasks").and_then(Value::as_array).cloned().unwrap_or_default();
             }
             "vcx/answered" => self.answer_moved(params.get("answered") == Some(&Value::Bool(true))),
+            "vcx/renamed" => self.chosen_name = text(params, "name").map(str::trim).filter(|name| !name.is_empty()).map(str::to_owned).or(self.chosen_name.take()),
             "vcx/asleep" => self.asleep = true,
             "vcx/launch" => self.asleep = false,
             "vcx/userQueue" => self.user_queue(params),

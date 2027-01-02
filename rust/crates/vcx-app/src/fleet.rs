@@ -134,14 +134,15 @@ mod tests {
     }
 
     #[test]
-    fn names_each_window_by_its_label_else_by_its_first_prompt_never_a_short_follow_up() {
+    fn names_each_window_by_the_name_he_gave_it_else_its_label_else_its_first_prompt_never_a_short_follow_up() {
         let unlabelled = Summary { first_prompt: Some("dans m, c quoi les fichiers de clôtures par mail ?".into()), ..summary("ready", "base = s3 ?") };
         let labelled = Summary { context: Some("Student data".into()), ..unlabelled.clone() };
-        let windows = [Window { session_id: "A", cwd: "/p", summary: Some(&unlabelled), state: unlabelled.state, window_number: None }, Window { session_id: "B", cwd: "/p", summary: Some(&labelled), state: labelled.state, window_number: None }];
+        let chosen = Summary { chosen_name: Some("Trip budget for June".into()), ..labelled.clone() };
+        let windows = [("A", &unlabelled), ("B", &labelled), ("C", &chosen)].map(|(session_id, summary)| Window { session_id, cwd: "/p", summary: Some(summary), state: summary.state, window_number: None });
 
         let listed = record(1, 2, &windows, None).unwrap();
 
-        assert_eq!((&listed["sessions"][0]["name"], &listed["sessions"][1]["name"]), (&json!("fichiers clôtures mail"), &json!("Student data")));
+        assert_eq!([0, 1, 2].map(|index| &listed["sessions"][index]["name"]), [&json!("fichiers clôtures mail"), &json!("Student data"), &json!("Trip budget for June")]);
     }
 
     #[test]

@@ -49,8 +49,11 @@ pub struct Entry {
     pub latest: Option<Latest>,
 }
 
-/// The window's one name (`vcx_config::name::window`), from its Fleet label, its task goal and its first prompt.
+/// The window's one name: the one he gave it, else `vcx_config::name::window` from its Fleet label, its task goal and its first prompt.
 pub fn name(summary: &vcx_shell::summary::Summary) -> String {
+    if let Some(name) = &summary.chosen_name {
+        return name.clone();
+    }
     let goal = summary.task_file.as_ref().and_then(|file| vcx_config::name::task(Path::new(file)));
     vcx_config::name::window(summary.context.as_deref(), goal.as_deref(), summary.first_prompt.as_deref())
 }

@@ -175,6 +175,8 @@ pub struct Session {
     pub active_mode: String,
     pub planning: bool,
     pub conversation_name: Option<String>,
+    /// The name he gave the session in the Claude app: it names the window whatever label the agent writes after.
+    pub chosen_name: Option<String>,
     pub native_history_path: Option<String>,
     pub archive_service: String,
     pub permissions: Vec<Permission>,

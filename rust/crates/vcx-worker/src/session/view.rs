@@ -33,7 +33,7 @@ impl Session {
             "providerCommands": self.capabilities.provider_commands, "account": self.account, "nativeSources": self.native_sources, "archiveClientVersions": self.archive_client_versions,
             "nativeHistoryPath": self.native_history_path, "archiveService": self.archive_service, "threadID": self.thread_id, "turnID": self.turn_id,
             "effort": self.effort, "defaultEffort": self.default_effort, "usagePercent": self.usage_percent, "contextUsed": self.context_used,
-            "contextLimit": self.context_limit, "repositoryDirectory": self.repository_directory, "conversationName": self.conversation_name,
+            "contextLimit": self.context_limit, "repositoryDirectory": self.repository_directory, "conversationName": self.conversation_name, "chosenName": self.chosen_name,
         });
         let Value::Object(object) = value else { unreachable!("a JSON object literal") };
         object
@@ -41,6 +41,9 @@ impl Session {
 
     /// The name his windows show (`vcx_config::name`), `None` while nothing names it yet.
     pub fn window_name(&self) -> Option<String> {
+        if self.chosen_name.is_some() {
+            return self.chosen_name.clone();
+        }
         let goal = vcx_config::name::task(Path::new(&fleet::task_path(&self.fleet_context_file)));
         let prompt = self.rows.iter().find(|row| row.kind == "user").map(|row| {
             let parts = row.items.iter().filter_map(|id| self.items.get(id)).filter_map(|item| item.get("content")?.as_array()).flatten();

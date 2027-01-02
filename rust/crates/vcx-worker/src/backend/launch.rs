@@ -177,6 +177,7 @@ impl SessionBackend {
         }
         if !keep_rows {
             fleet::clear(&self.session.borrow().fleet_context_file);
+            self.session.borrow_mut().chosen_name = None;
         }
         self.session.borrow_mut().opened(&result, &history, keep_rows);
         self.thread_opened(resume)

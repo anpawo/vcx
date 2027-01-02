@@ -356,6 +356,7 @@ impl SessionBackend {
         session.effort = if latest { text(record, "effort").map(str::to_owned) } else { None };
         session.planning = latest && account.provider.facts().features.turn_modes && record.get("planning") == Some(&Value::Bool(true));
         session.conversation_name = text(record, "conversationName").map(str::to_owned);
+        session.chosen_name = text(record, "chosenName").map(str::to_owned);
         session.needs_attention = record.get("needsAttention").and_then(Value::as_bool).unwrap_or(false);
         if session.needs_attention {
             session.status = "Needs attention".into();

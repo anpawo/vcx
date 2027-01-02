@@ -377,6 +377,9 @@ impl ClaudeStream {
                 out.push(self.event("vcx/model", object(json!({"model": model}))));
             }
         }
+        if subtype == "session_title_changed" && message.get("renamed_remotely") == Some(&Value::Bool(true)) {
+            out.push(self.event("vcx/renamed", object(json!({"name": message.get("title")}))));
+        }
         if subtype == "background_tasks_changed" {
             let listed = message.get("tasks").and_then(Value::as_array).cloned().unwrap_or_default();
             self.background_tasks = listed.len();

@@ -52,14 +52,14 @@ impl Session {
         let title = records::title(self.conversation_name.as_deref(), &rows);
         let fleet = fleet::context(&self.fleet_context_file);
         let thread = self.thread_id.clone().unwrap_or_default();
-        let summary = json!({"title": records::last_answer(&rows).unwrap_or_else(|| title.clone()), "fleetContext": fleet, "hasRows": !rows.is_empty(), "threadId": thread});
+        let summary = json!({"title": records::last_answer(&rows).unwrap_or_else(|| title.clone()), "fleetContext": self.chosen_name.as_ref().unwrap_or(&fleet), "hasRows": !rows.is_empty(), "threadId": thread});
         let value = json!({
             "cwd": self.conversation_directory, "workingDirectory": self.cwd, "title": title, "threadId": thread, "accountId": self.account["id"],
             "rows": rows, "draft": self.draft, "needsAttention": self.needs_attention, "provider": self.provider, "model": self.model,
             "nativeSources": self.native_sources, "injectedContext": self.injected_context, "recentSummary": summary, "planning": self.planning, "fleetContext": fleet,
         });
         let Value::Object(mut record) = value else { unreachable!("a JSON object literal") };
-        let optional = [("effort", self.effort.clone()), ("nativeHistoryPath", self.native_history_path.clone()), ("conversationName", self.conversation_name.clone()), ("providerChoice", choices.provider), ("accountChoice", choices.account), ("modeChoice", choices.mode)];
+        let optional = [("effort", self.effort.clone()), ("nativeHistoryPath", self.native_history_path.clone()), ("conversationName", self.conversation_name.clone()), ("chosenName", self.chosen_name.clone()), ("providerChoice", choices.provider), ("accountChoice", choices.account), ("modeChoice", choices.mode)];
         for (key, value) in optional {
             if let Some(value) = value {
                 record.insert(key.into(), json!(value));
@@ -99,7 +99,7 @@ impl Session {
         format!(
             "{:?}",
             (
-                (&self.record_id, &self.thread_id, self.busy, self.rows.len(), last, self.items.len(), self.needs_attention, &self.conversation_name),
+                (&self.record_id, &self.thread_id, self.busy, self.rows.len(), last, self.items.len(), self.needs_attention, (&self.conversation_name, &self.chosen_name)),
                 (self.planning, &self.effort, &self.model, &self.cwd, &self.conversation_directory, &self.account["id"], self.draft_generation, self.native_sources.len())
             )
         )

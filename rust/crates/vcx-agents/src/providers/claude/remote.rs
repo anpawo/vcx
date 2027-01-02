@@ -118,6 +118,10 @@ pub(super) async fn listen(connection: &Rc<ClaudeConnection>, generation: u64, s
         if let Some(sent) = sent(&event) {
             show(connection, sent);
         }
+        // A claude that runs reports it itself.
+        if let Some(name) = standin::renamed(&event).filter(|_| !connection.running()) {
+            connection.emit("vcx/renamed", json!({"name": name}));
+        }
         if let Some(call) = standin::call(&event).filter(|_| !connection.running()) {
             return Some(Some(call));
         }

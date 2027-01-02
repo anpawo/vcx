@@ -30,6 +30,12 @@ pub(super) enum Call {
     Archived,
 }
 
+/// The name a client gave the session.
+pub(super) fn renamed(event: &Value) -> Option<&str> {
+    let request = &event["payload"]["request"];
+    (event["source"] == "client" && event["event_type"] == "control_request" && request["subtype"] == "rename_session").then(|| request["title"].as_str())?
+}
+
 pub(super) fn call(event: &Value) -> Option<Call> {
     let request = &event["payload"]["request"];
     if event["source"] != "client" {
@@ -39,6 +45,8 @@ pub(super) fn call(event: &Value) -> Option<Call> {
         ("user", _) => remote::sent(event).map(|_| Call::Wake),
         // The phone opens a connected session with it.
         ("control_request", "initialize") => Some(Call::Wake),
+        // Claude hands the new name to the session's title as it starts.
+        ("control_request", "rename_session") => Some(Call::Wake),
         ("control_request", "end_session") => Some(Call::Archived),
         _ => None,
     }
@@ -180,9 +188,18 @@ mod tests {
 
         let calls = [
             event("client", "control_request", request("initialize")), event("client", "user", prompt.clone()), event("client", "control_request", request("end_session")),
-            event("worker", "user", prompt), event("client", "control_request", request("set_model")),
+            event("worker", "user", prompt), event("client", "control_request", request("set_model")), event("client", "control_request", request("rename_session")),
         ].map(|event| call(&event));
 
-        assert_eq!(calls, [Some(Call::Wake), Some(Call::Wake), Some(Call::Archived), None, None]);
+        assert_eq!(calls, [Some(Call::Wake), Some(Call::Wake), Some(Call::Archived), None, None, Some(Call::Wake)]);
+    }
+
+    #[test]
+    fn reads_the_name_a_client_gives_the_session_and_not_the_one_its_worker_reports() {
+        let request = json!({"type": "control_request", "request": {"subtype": "rename_session", "title": "Trip budget"}});
+
+        let names = [event("client", "control_request", request.clone()), event("worker", "control_request", request)];
+
+        assert_eq!([renamed(&names[0]), renamed(&names[1])], [Some("Trip budget"), None]);
     }
 }

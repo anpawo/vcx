@@ -50,6 +50,8 @@ pub struct Summary {
     pub first_prompt: Option<String>,
     pub last_prompt_at: Option<f64>,
     pub context: Option<String>,
+    /// The name he gave the session in the Claude app.
+    pub chosen_name: Option<String>,
     pub thread_id: Option<String>,
     pub record_id: Option<String>,
     /// The worker's state folder and the folder the conversation is filed under: with `record_id`, where its snapshot is.
@@ -153,6 +155,7 @@ pub fn of(state: &SessionState) -> Summary {
         first_prompt: state.rows.iter().find(|row| row.kind == "user").map(|row| clipped(&row.items.iter().filter_map(|id| state.items.get(id)).map(user_text).collect::<Vec<_>>().join("\n"))),
         last_prompt_at: user_items.last().and_then(|item| item.get("sentAt")).and_then(Value::as_f64),
         context: text(meta, "fleetContext").filter(|context| !context.is_empty()),
+        chosen_name: text(meta, "chosenName"),
         thread_id: text(meta, "threadID").filter(|thread| !thread.is_empty()),
         record_id: text(meta, "recordID").filter(|record| !record.is_empty()),
         state_directory: text(meta, "stateDirectory").filter(|folder| !folder.is_empty()),
